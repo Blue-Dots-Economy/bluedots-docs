@@ -54,6 +54,7 @@ The sidebar in `astro.config.mjs` is the authoritative list of sections and slug
 | Knowing about Blue Dots | `about/` | Implementation in-charge, network operator, PMU, SI, voice AI provider |
 | Getting Started | `get-started/` | All of the above, plus the cloud or hosting provider |
 | Start your Deployment | `deploy/` (+ `api/`) | SI, voice AI provider, cloud or hosting provider |
+| Run a Programme | `operate/` | Adopting department or district team, operations lead and call reviewers, aggregators: activating a district and running the voice agents day to day |
 | Security | `security/` | Evaluators, procurement, implementation in-charge; see "Security status" below |
 | Releases | `src/releases/` (pages in `src/pages/releases/`) | Anyone deploying or upgrading; see "Releases" below |
 
