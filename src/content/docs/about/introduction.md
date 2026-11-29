@@ -76,7 +76,7 @@ Most of an adaptor's work is configuration. Registration, finding, connecting, n
 - **Verification checks.** Structured, completed and consented, [built in](/about/key-concepts/blue-dot-lifecycle/#5-verification-checks).
 - **Deployment.** [Automated on AWS](/deploy/cloud/aws-deployment/), and adaptable to any major cloud.
 
-The adaptor brings local knowledge and the local organisations that can reach people. The DPGs provide the software. The local choices are who should publish blue dots, which organisations can reach them, and which sector to start with. [The lifecycle](/about/key-concepts/blue-dot-lifecycle/) and the [district activation guide](/about/district-activation/) walk through them.
+The adaptor brings local knowledge and the local organisations that can reach people. The DPGs provide the software. The local choices are who should publish blue dots, which organisations can reach them, and which sector to start with. [The lifecycle](/about/key-concepts/blue-dot-lifecycle/) and the [district activation guide](/operate/district-activation/) walk through them.
 
 ## How this documentation is organised
 

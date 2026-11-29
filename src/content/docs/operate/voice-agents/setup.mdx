@@ -1,0 +1,164 @@
+---
+title: Setting Up an Agent
+description: How to build Kaam Ki Baat or Dhandhe Ki Baat on a voice platform, including voice settings, prompts, call inputs and tools, and how to add a new district.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+These steps work on any voice platform that has the capabilities listed in [Voice Agents](/operate/voice-agents/#what-your-voice-platform-must-provide). Where the two agents differ, the tabs show each one.
+
+## Voice and turn-taking settings
+
+<Tabs syncKey="agent">
+<TabItem label="Kaam Ki Baat">
+
+| Setting | Value | Why |
+|---|---|---|
+| Language and voice | Hindi, a calm female Hindi voice (Kannada for the Kannada prompt) | Must match the prompt's spoken language |
+| Allow interruption | On | Callers talk over the agent; it should stop and listen |
+| Minimum caller speech to interrupt | 0.7 s | Ignores coughs and short noises |
+| Silence after caller speech before replying | 0.4 s | How long the agent waits before it answers |
+| Silence before a nudge | 5 s | Then it checks the caller is still there |
+| Maximum call length | 15 min | |
+| Agent speaks first with a greeting | Off | The prompt opens with its own audio check |
+| Memory | On | Uses the memory prompt |
+
+</TabItem>
+<TabItem label="Dhandhe Ki Baat">
+
+| Setting | Value | Why |
+|---|---|---|
+| Language and voice | Hindi, a calm female Hindi voice (Kannada for the Kannada prompt) | Must match the prompt |
+| Allow interruption | Off on the live agent today | Test it switched on with a few owners before changing it |
+| Minimum caller speech to interrupt | 0.7 s | Used if interruption is switched on |
+| Silence after caller speech before replying | 0.4 s | |
+| Silence before a nudge | 4 s | |
+| Maximum call length | 15 min | The target conversation is about two minutes |
+| Agent speaks first with a greeting | Off | The prompt opens with its own audio check |
+| Memory | On | Uses the memory prompt |
+
+</TabItem>
+</Tabs>
+
+The same values are recorded in the `voice_settings` block of each agent's tools file ([KKB](https://github.com/Blue-Dots-Economy/AI-Agent-Prompts/blob/main/Blue%20Dots/KKB-Slim/KKB%20Slim%20Tools.json), [DKB](https://github.com/Blue-Dots-Economy/AI-Agent-Prompts/blob/main/Blue%20Dots/DKB/DKB%20Tools.json)).
+
+## Prompts
+
+Paste the conversation prompt **whole and unchanged** as the agent's instructions, then paste the memory prompt and the output prompt. Do not edit the conversation prompt before the first test call.
+
+The prompts refer to call inputs as `${contact_name}`, `${location}` and so on. If your platform marks variables differently, change the markers consistently and nothing else.
+
+## Call inputs
+
+<Tabs syncKey="agent">
+<TabItem label="Kaam Ki Baat">
+
+| Input | Value | Notes |
+|---|---|---|
+| `contact_name` | The seeker's name from the list | Optional; ignored if empty or a placeholder |
+| `contact_phone` | 12 digits starting with 91 on outbound calls | Inbound calls arrive with 10 digits; the agent adds 91 itself |
+| `country_code` | 91 | |
+| `location` | The area or city, if known | Optional; the agent confirms it with the caller |
+| `contact_memory` | Filled by the platform from memory | |
+
+</TabItem>
+<TabItem label="Dhandhe Ki Baat">
+
+| Input | Value | Notes |
+|---|---|---|
+| `contact_phone` | The number dialled or calling in | The agent builds the 12-digit lookup number (91 and the last ten digits) itself |
+| `phoneNumber` | 10 digits, outbound only | Optional |
+| `company_name` | The business name, outbound only | Optional; used only to greet; the lookup wins |
+| `contact_memory` | Filled by the platform from memory | |
+
+Any other campaign columns (role, salary, job id) are ignored. The agent trusts only the live lookup.
+
+</TabItem>
+</Tabs>
+
+:::caution[Phone numbers are the most common setup error]
+Blue Dots finds people by phone as 12 digits starting with 91, with no plus sign. A number sent as 9191… silently creates a second, phantom person. Never add 91 twice.
+:::
+
+## Tools
+
+Create one HTTP tool per entry in the agent's tools file. The file holds each tool's full description, parameters, allowed values, endpoint, headers and request body. Copy from it rather than from this page.
+
+- **Names must match exactly.** The prompt calls tools and parameters by name.
+- **Paste each description in full.** The model reads it when it decides whether to call the tool, and many rules (consent, duplicate checks, phone format) live there.
+- **Replace the placeholders** `{{API_BASE}}`, `{{API_KEY}}` and `{{ACTING_ORG_ID}}` with your instance's values. `{{name}}` inside a body is filled from the parameter of that name.
+- **Hold lines:** on for lookups and searches, off for writes.
+- **Ids are exact.** Job and profile ids are the full ids returned by a lookup or search, with nothing added.
+- **Allowed values are strict.** Fields such as gender, work experience, education, years of experience and benefits accept only the listed values. Anything else is rejected.
+
+<Tabs syncKey="agent">
+<TabItem label="Kaam Ki Baat">
+
+Tools file: [KKB Slim Tools.json](https://github.com/Blue-Dots-Economy/AI-Agent-Prompts/blob/main/Blue%20Dots/KKB-Slim/KKB%20Slim%20Tools.json).
+
+| Tool | When the agent calls it | Endpoint |
+|---|---|---|
+| `get_profile` | Start of every call, silently | [`GET /api/v1/admin/participant`](/api/signals-dpg/operations/apiv1adminparticipant/get/) |
+| `record_consent_new` | A new caller agrees to the terms | [`POST /api/v1/admin/participant`](/api/signals-dpg/operations/apiv1adminparticipant/post/) |
+| `record_consent` | A known caller with missing consent agrees | [`POST /api/v1/admin/participant`](/api/signals-dpg/operations/apiv1adminparticipant/post/) |
+| `create_profile` | A caller with no record, before their first application | [`POST /api/v1/admin/participant`](/api/signals-dpg/operations/apiv1adminparticipant/post/) |
+| `update_profile` | Saves fields collected on the call | [`POST /api/v1/admin/participant`](/api/signals-dpg/operations/apiv1adminparticipant/post/) |
+| `get_recommended_jobs` | Jobs within 20 km matched to the profile | [`POST /v1/search`](/api/signals-search/operations/v1search/) |
+| `get_jobs_near` | Jobs of the kind the caller names, within 20 km | [`POST /v1/search`](/api/signals-search/operations/v1search/) |
+| `get_jobs` | Text search by role, when there is no usable profile location | [`POST /v1/search`](/api/signals-search/operations/v1search/) |
+| `apply_job` | After the data-sharing line and a yes | [`POST /api/v1/action/perform`](/api/signals-dpg/operations/apiv1actionperform/) |
+| `get_services` | Support services in the jobs domain | [`POST /v1/search`](/api/signals-search/operations/v1search/) |
+
+`get_services` searches the `service_provider` participant type. A request with no search text and no location returns the newest services first:
+
+```json
+{
+  "context": {
+    "networkId": "blue_dot",
+    "domain": "service_provider",
+    "itemType": "profile_1.0",
+    "messageId": "voice-services"
+  },
+  "message": {
+    "intent": {},
+    "pagination": { "limit": 10, "offset": 0 }
+  }
+}
+```
+
+The instance's `network.json` must include the `service_provider` participant type, or the search returns `UNSERVED_DOMAIN`. [Building Search Requests](/api/search-requests/) explains the other search bodies.
+
+</TabItem>
+<TabItem label="Dhandhe Ki Baat">
+
+Tools file: [DKB Tools.json](https://github.com/Blue-Dots-Economy/AI-Agent-Prompts/blob/main/Blue%20Dots/DKB/DKB%20Tools.json).
+
+| Tool | When the agent calls it | Endpoint |
+|---|---|---|
+| `get_employer` | Start of every call, silently: the business and all its postings | [`GET /api/v1/admin/participant`](/api/signals-dpg/operations/apiv1adminparticipant/get/) |
+| `update_job` | Each detail the owner gives about an existing posting | [`POST /api/v1/admin/participant`](/api/signals-dpg/operations/apiv1adminparticipant/post/) |
+| `close_job` | The owner says a posting is filled or not needed (pauses it) | [`POST /api/v1/item/lifecycle`](/api/signals-dpg/operations/apiv1itemlifecycle/) |
+| `create_job` | A new vacancy, only after a yes to "shall I post it?" | [`POST /api/v1/admin/participant`](/api/signals-dpg/operations/apiv1adminparticipant/post/) |
+| `get_candidate_count` | After a posting is complete or created | [`POST /v1/search`](/api/signals-search/operations/v1search/) |
+
+Rules that matter in the tool settings:
+
+- **A posting goes live only with a contact name and phone** (`hiringManagerName` and `hiringManagerPhoneNumber`). Without them it stays a hidden draft.
+- **Names in English letters:** business names, roles and locations are sent in Latin script, never Devanagari or Kannada.
+- **Salary as numbers:** `salaryMin` and `salaryMax` in rupees per month. A single figure goes in both.
+
+</TabItem>
+</Tabs>
+
+## Bind the number and test
+
+Bind the inbound number to the agent. Then run the smoke tests in [Testing & Quality](/operate/voice-agents/testing/#smoke-tests) from a test phone before any real campaign. For Dhandhe Ki Baat, use a test phone registered to a test business.
+
+## Adding a new district
+
+1. **Instance.** Ask the Blue Dots provider for the district's instance, its API base URL, API key and acting organisation id.
+2. **Data.** For Kaam Ki Baat, make sure live job postings and service providers for the district are on the instance. The agent can only offer what the instance holds, so an empty district means every caller hears "no match". For Dhandhe Ki Baat, an aggregator (for example an industry association) brings businesses in, and their numbers become the campaign list.
+3. **Agent.** Copy the existing agent and change only the base URL, key and organisation id in each tool, or build it from the repository as above.
+4. **Region names (Kaam Ki Baat).** The prompt drops job rows outside its region. Add the new district's place names where the Hindi master lists accepted regions, then mirror the change to Kannada.
+5. **Numbers.** Bind an inbound number, or decide on one state number.
+6. **Test.** Run all smoke tests on the new instance, then a pilot of 100 to 200 contacts before scaling.

@@ -31,6 +31,8 @@ Prompt sets are organised per domain, then per agent. The jobs agents sit in the
 | **Maya** | Job seeker / graduate | Seeker-facing agent with a dedicated **inbound** variant for callers who reach in rather than being called |
 | **TRRAIN** | Job seeker, post-application | A short follow-up courtesy call that makes **one** offer of a free support service and records the answer |
 
+To set up, test, run and monitor KKB and DKB day to day, see [Voice Agents](/operate/voice-agents/) in Run a Programme.
+
 This covers the two roles the lifecycle expects, a seeker-side agent and a provider-side agent, plus agents for inbound calls and follow-up after an application.
 
 ## How a prompt set is structured
