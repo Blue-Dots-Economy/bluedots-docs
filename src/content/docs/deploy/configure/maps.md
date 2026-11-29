@@ -96,6 +96,18 @@ Clusters whose nodes run in public subnets have no NAT gateway, so egress uses e
 - **Quotas** (APIs & Services → the API → Quotas): set a daily request quota on each API. This is the only hard stop; past it the API returns errors until the quota resets. A monthly free allowance of 70,000 is about 2,300 calls a day. Agree the value with the programme.
 - **Budget alert** (Billing → Budgets & alerts): notification only; it does not stop usage.
 
+### Provider speed
+
+Measured on seven instances over the 30 days to 29 November 2026 (Google Maps Platform → Metrics):
+
+| API | Median | 95th percentile |
+|---|---|---|
+| Places API (New) | 19 ms | 60 ms |
+| Maps JavaScript API | 42 ms | 64 ms |
+| Geocoding API | 104 ms | 240 ms |
+
+Geocoding runs on the server when a listing is saved, so its time adds to the save request on a cache miss.
+
 ### Check it works
 
 - Type part of an address into a location field. Suggestions should include small localities.

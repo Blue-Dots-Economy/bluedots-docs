@@ -42,15 +42,15 @@ The India price list applies on its own to Google accounts with an Indian billin
 
 ### What live instances use
 
-Six live Blue Dots instances on Google Maps used this in 30 days, measured in September 2026:
+Seven Blue Dots instances on Google Maps (four live, two for user testing and one for development) used this in the 30 days to 29 November 2026. They share one Google account.
 
 | Service | Uses in 30 days | Share of the India free allowance |
 |---|---|---|
-| Map views | 3,239 | 4.6% |
-| Address search | 2,877 | 4.1% |
-| Placing listings | 2,470 | 3.5% |
+| Address search | 21,260 | about 30% at most |
+| Map views | 1,995 | 2.9% |
+| Placing listings | 1,068 | 1.5% |
 
-They paid nothing. Each service used under 5% of its free allowance. These instances could grow about 20 times before any charge, and they would also have stayed free on the standard price list.
+They paid nothing. Address search is the busiest service, because each address typed makes several requests. Google counts address suggestions and address details separately, each with its own allowance, so its real share is lower than 30%. Map views and placing listings used under 3%. On the standard price list, address search would pass the 10,000 free uses and cost a few tens of dollars a month.
 
 ### When you would start paying
 
@@ -58,7 +58,7 @@ These examples use the India price list. Each address typed counts as about 5 ad
 
 | Monthly use | Map | Address search | Total per month |
 |---|---|---|---|
-| 20 times the live instances above | US$ 0 | US$ 0 | **US$ 0** |
+| 3 times the live instances above | US$ 0 | US$ 0 | **US$ 0** |
 | 2 lakh (200,000) map views, 50,000 addresses typed | US$ 273 | US$ 153 | **about US$ 426** |
 | 5 lakh map views, 50,000 addresses typed | US$ 903 | US$ 153 | **about US$ 1,056** |
 
