@@ -320,6 +320,7 @@ export default defineConfig({
                 { label: 'Keycloak Realm Reference', slug: 'deploy/configure/keycloak-realm' },
                 { label: 'Configuration', slug: 'deploy/configure/configuration' },
                 { label: 'Customisation & Branding', slug: 'deploy/configure/customisation' },
+                { label: 'Maps & Address Search', slug: 'deploy/configure/maps' },
                 { label: 'Adding a New Domain', slug: 'deploy/configure/adding-a-domain' },
               ],
             },
