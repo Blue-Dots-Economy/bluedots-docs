@@ -250,6 +250,7 @@ export default defineConfig({
               ],
             },
             { label: 'Cost & Sizing', slug: 'about/cost-and-sizing' },
+            { label: 'Maps and Location', slug: 'about/maps-and-location' },
             { label: 'Glossary', slug: 'about/glossary' },
           ],
         },

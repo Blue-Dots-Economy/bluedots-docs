@@ -1,181 +1,132 @@
 ---
 title: Maps & Address Search
-description: How to choose and configure the map and address search for a Blue Dots instance, what it costs on Google Maps, how many listings the map handles, and the provider terms to check before going live.
+description: How to configure the map, address search and geocoding for a Blue Dots instance, set up and restrict Google Maps keys, cap usage, and tune the map for large numbers of listings.
 ---
 
-Blue Dots uses location in three places. People see blue dots on a map. When someone types an address into a form, address search suggests places as they type. And when a listing is saved, Signals turns its address into a map point (geocoding). This page covers how to set up all three, what they cost, and how far the map scales.
+This page is for the system integrator (SI) and DevOps. It lists the settings for the map, address search and geocoding, and how to apply the provider the programme chose. Choosing a provider, its cost and its terms are covered in [Maps and Location](/about/maps-and-location/).
 
-## Choose a setup
+## Setups
 
-The map, address search and geocoding each have their own setting. Pick one of these combinations.
+| Setup | `VITE_MAP_PROVIDER` | Address search and geocoding |
+|---|---|---|
+| Default (nothing set) | `leaflet` (OpenStreetMap tiles) | Photon (`photon.komoot.io`) |
+| Google | `google-maps` | Google Places and Google Geocoding (keys set) |
+| Self-hosted Photon | `leaflet` | Your Photon server (`PHOTON_URL`, `VITE_PHOTON_URL`) |
+| Mapbox map | `mapbox` | Photon |
 
-| Setup | Map | Address search and geocoding | Cost | Use it for |
-|---|---|---|---|---|
-| **Default** (nothing set) | Leaflet with OpenStreetMap tiles | Photon (`photon.komoot.io`) | Free | Local development, demos and small trials |
-| **Google** | Google Maps | Google Places and Google Geocoding | Free up to a monthly allowance, then per call | Production, where address quality matters |
-| **Mapbox map** | Mapbox | Photon | Mapbox pricing | Only if you already have a Mapbox account |
-
-The default setup needs no account, but it relies on two free community services. The public OpenStreetMap tile server and the public Photon server are meant for light use and can throttle or block heavy traffic without notice. Photon also misses many Indian localities and handles partial addresses poorly. For a public production instance, use Google, or host your own Photon server and set `PHOTON_URL` and `VITE_PHOTON_URL` to it.
+The Leaflet map loads tiles from the public OpenStreetMap tile server (`tile.openstreetmap.org`). The tile address is not configurable yet. The public tile server and public Photon are best-effort services that may throttle or block heavy use.
 
 :::caution[Set the Google map and the Google key together]
-Setting a Google key on its own switches address search to Google but leaves the map on Leaflet, because `VITE_MAP_PROVIDER` defaults to `leaflet`. Google's terms do not allow Google address data on a non-Google map. If you use a Google key, also set `VITE_MAP_PROVIDER=google-maps`.
+A Google key on its own switches address search to Google but leaves the map on Leaflet, because `VITE_MAP_PROVIDER` defaults to `leaflet`. Google's terms do not allow Google address data on a non-Google map. Whenever you set a Google browser key, also set `VITE_MAP_PROVIDER=google-maps`.
 :::
 
-## Settings
+## Signals UI settings
 
-### Signals web app (map and address search)
-
-These are runtime settings of the Signals UI (`ui.runtimeConfig` in the Helm chart), so a change needs a restart, not a rebuild.
+Runtime settings (`ui.runtimeConfig` in the Helm chart). A change needs a restart, not a rebuild.
 
 | Setting | Default | What it does |
 |---|---|---|
 | `VITE_MAP_PROVIDER` | `leaflet` | `leaflet`, `google-maps` or `mapbox` |
-| `VITE_GOOGLE_MAPS_API_KEY` | empty | Browser key for the Google map and Google address search. Empty means Photon |
+| `VITE_GOOGLE_MAPS_API_KEY` | empty | Browser key for the Google map and Places autocomplete. Empty means Photon |
 | `VITE_MAPBOX_ACCESS_TOKEN` | empty | Needed only with `mapbox` |
-| `VITE_PHOTON_URL` | public Photon | Address search server when there is no Google key |
-| `VITE_GEO_COUNTRY` | empty | Two-letter country code, for example `IN`, to limit address suggestions to one country |
-| `VITE_MAP_DEFAULT_CENTER` | empty (all of India) | Where the map opens, as `latitude,longitude`, for example `12.9716,77.5946` |
-| `VITE_MAP_DEFAULT_ZOOM` | `12` | How far in the map opens |
-| `VITE_MAP_MARKER_CAP` | `10000` | The most listings loaded per participant type for one map view. See [How far the map scales](#how-far-the-map-scales) |
-| `VITE_MAP_CLUSTER_RADIUS_PX` | `80` | How close listings must be on screen, in pixels, to merge into one bubble (20 to 300) |
+| `VITE_PHOTON_URL` | public Photon | Autocomplete server when there is no Google key |
+| `VITE_GEO_COUNTRY` | empty | ISO 3166-1 alpha-2 code, for example `IN`, to restrict autocomplete to one country |
+| `VITE_MAP_DEFAULT_CENTER` | empty (all of India) | Where the map opens, as `latitude,longitude` |
+| `VITE_MAP_DEFAULT_ZOOM` | `12` | Opening zoom level |
+| `VITE_MAP_MARKER_CAP` | `10000` | Most listings fetched per participant type for one map view, at every zoom |
+| `VITE_MAP_CLUSTER_RADIUS_PX` | `80` | Screen distance in pixels within which listings merge into one bubble (20 to 300) |
+| `VITE_MAP_CLUSTER_ZOOM_ANIM_MS` | `2000` | Zoom animation length when a Google-map bubble is clicked; `0` is instant |
 
-### Signals API (geocoding when a listing is saved)
+## Signals API settings
 
 | Setting | Default | What it does |
 |---|---|---|
-| `GOOGLE_GEOCODING_API_KEY` | empty | Server key for Google Geocoding. Empty means Photon |
+| `GOOGLE_GEOCODING_API_KEY` | empty | Server key for Google Geocoding when a listing is saved. Empty means Photon |
 | `PHOTON_URL` | public Photon | Geocoding server when there is no Google key |
-| `GEOCODING_COUNTRY` | empty | Two-letter country code. Addresses outside the country, or that only match a whole state or country, are treated as not found, so no vague pin is stored |
-| `GEOCODING_BOUNDARY_PATH` | empty | A country boundary file. Points sent by a partner system that fall outside it are rejected |
-| `GEO_CACHE_TTL_SECONDS` | `2592000` (30 days) | How long a geocoding result is reused before Signals asks the provider again |
-| `GEO_RESOLVE_DAILY_CAP` | `5000` | The most provider calls per day for typed places in search requests, for example from a voice bot |
-| `MARKERS_MAX_LIMIT` | `25000` | The most listings one map request can return (up to 100,000). Keep it above `VITE_MAP_MARKER_CAP` |
+| `GEOCODING_COUNTRY` | empty | ISO alpha-2 code. Results outside the country, or that resolve only to a whole state or country, count as not found, so no vague pin is stored |
+| `GEOCODING_BOUNDARY_PATH` | empty | GeoJSON country boundary. Caller-supplied points outside it fail with `400 LOCATION_OUTSIDE_COUNTRY`. Missing or unreadable disables the check with a warning at boot |
+| `GEO_CACHE_TTL_SECONDS` | `2592000` (30 days) | How long a geocoding result is reused |
+| `GEO_CACHE_NEGATIVE_TTL_SECONDS` | `3600` | How long a "not found" result is reused |
+| `GEO_RETRY_ATTEMPTS`, `GEO_RETRY_BACKOFF_MS` | `2`, `300` | Retries on transient provider errors |
+| `GEO_RESOLVE_DAILY_CAP` | `5000` | Daily cap on live provider calls for typed places in [search requests](/api/search-requests/) |
+| `MARKERS_MAX_LIMIT` | `25000` (max 100,000) | Most listings one map request returns. Larger requests are capped. Keep it above `VITE_MAP_MARKER_CAP` |
 
-### Aggregator portal
+Private addresses are offset by 100–250 m before storage, keyed so the same address always lands on the same point.
 
-The aggregator's registration forms have their own address search, with the same choice of provider.
+## Aggregator settings
+
+The aggregator registration forms have their own address autocomplete.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `GOOGLE_MAPS_API_KEY` | empty | Browser key for Google address search in the forms. Empty means Photon |
-| `PHOTON_URL` | public Photon | Address search server when there is no Google key |
-| `geoCountry` (Helm value) | empty | Two-letter country code to limit suggestions to one country |
+| `GOOGLE_MAPS_API_KEY` | empty | Browser key for Places autocomplete. Empty means Photon |
+| `PHOTON_URL` | public Photon | Autocomplete server when there is no Google key |
+| `geoCountry` (Helm value) | empty | ISO alpha-2 code to restrict autocomplete |
 
-### Where to set them on a cloud deployment
+## Where the values go on a cloud deployment
 
-On a deployment built with the [automation repository](https://github.com/Blue-Dots-Economy/bluedots-automation), the three Google keys go in the environment's `secrets.yaml`:
+With the [automation repository](https://github.com/Blue-Dots-Economy/bluedots-automation), the three Google keys go in the environment's `secrets.yaml`:
 
-| Key in `secrets.yaml` | Becomes | Kind of key |
+| Key in `secrets.yaml` | Becomes | Kind |
 |---|---|---|
-| `google_maps_api_key` | Signals `VITE_GOOGLE_MAPS_API_KEY` | Browser |
-| `aggregator_google_maps_api_key` | Aggregator `GOOGLE_MAPS_API_KEY` | Browser |
-| `google_geocoding_api_key` | Signals `GOOGLE_GEOCODING_API_KEY` | Server |
+| `google_maps_api_key` | Signals `ui.runtimeConfig.VITE_GOOGLE_MAPS_API_KEY` | Browser |
+| `aggregator_google_maps_api_key` | Aggregator `web.googleMapsApiKey` (the web pod's `GOOGLE_MAPS_API_KEY`) | Browser |
+| `google_geocoding_api_key` | Signals `api.secrets.data.GOOGLE_GEOCODING_API_KEY` | Server |
 
-The map settings (`VITE_MAP_PROVIDER`, `VITE_MAP_MARKER_CAP` and the rest) go in `global-values.yaml` under `ui.runtimeConfig`. See [Configuration](/deploy/configure/configuration/) for where other values live.
+`VITE_MAP_PROVIDER`, `VITE_MAP_MARKER_CAP`, `VITE_MAP_CLUSTER_RADIUS_PX` and the other UI values go in `global-values.yaml` under `ui.runtimeConfig`. The country is set once through the `_geo_country` anchor. See [Configuration](/deploy/configure/configuration/) for the other values.
 
 ## Set up Google Maps
 
-1. **Create a Google Cloud project** at [console.cloud.google.com](https://console.cloud.google.com).
-2. **Turn on billing and add a payment method.** Google will not serve these APIs without one, even if you stay inside the free allowance.
-3. **Enable three APIs** under APIs & Services → Library: Maps JavaScript API, Places API (New) and Geocoding API.
-4. **Create three API keys**, because a Google key accepts only one kind of restriction. Restrict each one as below.
-5. **Set a daily quota on each API** (see [Control spending](#control-spending)).
-6. **Put the keys in your settings**, set `VITE_MAP_PROVIDER=google-maps`, and restart.
+1. Create a Google Cloud project and attach a billing account with a payment method. Google serves these APIs only with billing on, even inside the free allowance.
+2. Enable **Maps JavaScript API**, **Places API (New)** and **Geocoding API**.
+3. Create three keys, because a key accepts only one kind of application restriction:
 
-| Key | Restrict it to these APIs | Restrict where it can be used from |
+| Key | API restriction | Application restriction |
 |---|---|---|
-| Signals browser key | Maps JavaScript API, Places API (New) | Websites (HTTP referrers): `https://<each Signals host>/*` |
-| Aggregator browser key | Maps JavaScript API, Places API (New) | Websites: `https://<aggregator host>/*` |
-| Signals server key | Geocoding API | IP addresses: your cluster's outgoing (NAT gateway) IP addresses. On AWS there is one per availability zone; list all of them |
+| Signals browser key | Maps JavaScript API, Places API (New) | HTTP referrers: `https://<each Signals host>/*` |
+| Aggregator browser key | Maps JavaScript API, Places API (New) | HTTP referrers: `https://<aggregator host>/*` |
+| Signals server key | Geocoding API | IP addresses: the cluster's egress IPs. On AWS, every NAT gateway IP (one per availability zone): `cd network && terragrunt output nat_gateway_public_ips` |
 
-A browser key is always visible in the page source, so the website restriction is what stops someone else using it on your bill. If your cluster has no fixed outgoing IP address, for example nodes in public subnets, give it one before restricting the server key by IP.
+4. Set the keys and `VITE_MAP_PROVIDER=google-maps`, then restart Signals UI, Signals API and the aggregator web app.
 
-To check it worked, type part of an address into a location field: suggestions should include small localities. The Google map shows a Map / Satellite switch and Google attribution at the bottom. Then open Google Maps Platform → Metrics in the console, which shows calls per API within a few minutes.
+Clusters whose nodes run in public subnets have no NAT gateway, so egress uses each node's public IP, which changes when a node is replaced. Give them a fixed egress before restricting the server key by IP. Use separate keys and projects per environment so quotas and costs stay apart.
 
-## What it costs
+### Cap usage
 
-Google gives a free allowance each calendar month **for each API separately**, and charges only for calls above it. Every API Blue Dots uses is in Google's cheapest category (Essentials). Billing accounts with an Indian address and mostly Indian usage get the India price list automatically.
+- **Quotas** (APIs & Services → the API → Quotas): set a daily request quota on each API. This is the only hard stop; past it the API returns errors until the quota resets. A monthly free allowance of 70,000 is about 2,300 calls a day. Agree the value with the programme.
+- **Budget alert** (Billing → Budgets & alerts): notification only; it does not stop usage.
 
-| | India price list | Standard price list |
-|---|---|---|
-| Free calls per API per month | 70,000 | 10,000 |
-| Maps JavaScript (one call per map load), per 1,000 calls | US$ 2.10 | US$ 7.00 |
-| Places Autocomplete, per 1,000 | US$ 0.85 | US$ 2.83 |
-| Place Details, per 1,000 | US$ 1.50 | US$ 5.00 |
-| Geocoding, per 1,000 | US$ 1.50 | US$ 5.00 |
+### Check it works
 
-India rates apply flat from 70,001 to 5 million calls a month and drop above that. Standard rates are for the first paid band and drop at higher volumes. Prices were checked against Google's [India](https://developers.google.com/maps/billing-and-pricing/pricing-india) and [standard](https://developers.google.com/maps/billing-and-pricing/pricing) price lists on 18 November 2026. Pricing pages and blog posts written before March 2025 describe a US$ 200 monthly credit that no longer exists.
-
-### What uses each allowance
-
-- **Map loads:** every time someone opens a page with the Google map, including visitors who never sign in. This is the line that grows with public traffic.
-- **Address search:** about 5 autocomplete calls and 1 Place Details call for each address someone types. Blue Dots groups the keystrokes for one address into one billing session and asks only for the point and address parts, which keeps each call in the cheapest category.
-- **Geocoding:** one call when a listing is saved with an address the cache has not seen in the last 30 days. Many listings share a locality, so calls are far fewer than listings.
-
-### Measured usage on live instances
-
-Six live Blue Dots instances, all on the Google setup and sharing one Google Cloud project, used this in 30 days (measured in September 2026):
-
-| API | Calls in 30 days | Share of the India free allowance |
-|---|---|---|
-| Maps JavaScript | 3,239 | 4.6% |
-| Places | 2,877 | 4.1% |
-| Geocoding | 2,470 | 3.5% |
-
-The cost was nothing. Each API used under 5% of its free allowance, so these instances could grow about 20 times before paying anything. They would also have stayed free on the standard price list.
-
-### When you would start paying
-
-These examples use the India price list.
-
-| Monthly use | Map | Address search | Total per month |
-|---|---|---|---|
-| 20 times the instances above | US$ 0 | US$ 0 | **US$ 0** |
-| 2 lakh (200,000) map loads, 50,000 addresses typed | US$ 273 | US$ 153 | **about US$ 426** |
-| 5 lakh map loads, 50,000 addresses typed | US$ 903 | US$ 153 | **about US$ 1,056** |
-
-The same examples on the standard price list cost about 4 to 5 times more. If you reach paid volumes, the map is usually the larger part of the bill. For running costs at a typical deployment size, see [Cost & Sizing](/about/cost-and-sizing/).
-
-### Control spending
-
-- **Set a daily quota on each API** under APIs & Services → (the API) → Quotas. This is the only hard limit: when the quota is reached, the API stops answering until the next day and nothing more is charged. With a 70,000 monthly allowance, about 2,300 calls a day keeps you inside it. The map or address search stops working for the rest of that day, so set the quota above your normal daily use, as a backstop.
-- **Set a budget alert** under Billing → Budgets & alerts. A budget only sends an email; it does not stop usage or charges.
-- **Restrict every key** as described in [Set up Google Maps](#set-up-google-maps).
-- **Use separate keys per environment** (development, staging, production), so each has its own quota and its costs are easy to tell apart.
+- Type part of an address into a location field. Suggestions should include small localities.
+- The Google map shows a Map / Satellite switch and Google attribution.
+- Google Maps Platform → Metrics shows calls per API within a few minutes. Billing reports count billable events by SKU, which can differ slightly from the request counts on the APIs dashboard.
 
 ## How far the map scales
 
-The map loads listings for the area on screen, separately for each participant type (for example seekers and job postings). `VITE_MAP_MARKER_CAP` sets how many it loads per type for one view. When an area holds more, the map shows "N+ in this area" and asks the person to zoom in. Nearby listings merge into numbered bubbles at every zoom level. A bubble whose listings all share one spot offers "View these N in the list".
+The map requests listings for the visible area (a bounding box), separately for each participant type, up to `VITE_MAP_MARKER_CAP` per type. When an area holds more, it shows "N+ in this area" and asks the visitor to zoom in. Listings cluster at every zoom. A bubble whose listings share one point offers "View these N in the list".
 
-The team tested the map with 5,000 to 300,000 listings per participant type (signals-dpg#896):
+Test results from signals-dpg#896, with 5,000 to 300,000 listings per participant type:
 
-- Panning and zooming stayed smooth up to 2 lakh (200,000) listings per type.
-- The first draw is the limit. On a low-end phone it took 4.7 seconds at 50,000 listings and 8.8 seconds at 1 lakh.
-- Leaflet used 15–30% less memory than Google Maps for the same listings.
+| Measure | Result |
+|---|---|
+| Pan and zoom | Smooth up to 2 lakh (200,000) listings per type |
+| First draw on a low-end phone | 4.7 s at 50,000 listings; 8.8 s at 1 lakh |
+| Memory, Leaflet against Google Maps | Leaflet used 15–30% less |
 
-Based on these results, keep `VITE_MAP_MARKER_CAP` at or below 50,000 if many of your visitors use low-end phones. The automation template sets it to 24,999, just under the default `MARKERS_MAX_LIMIT` of 25,000. If you raise the cap to 25,000 or more, raise `MARKERS_MAX_LIMIT` above it too, or the map shows nothing.
+Tuning:
 
-Many listings share the same point, because addresses often resolve to the centre of a locality. Raising `VITE_MAP_CLUSTER_RADIUS_PX` merges more of them into fewer, larger bubbles; lowering it shows more separate pins.
+- Keep `VITE_MAP_MARKER_CAP` at or below 50,000 where many visitors use low-end phones. The automation template sets 24,999.
+- If you raise `VITE_MAP_MARKER_CAP` to 25,000 or more, raise `MARKERS_MAX_LIMIT` above it. Otherwise the map renders nothing, because the UI asks for one more than the cap.
+- Many listings resolve to the same locality centre. A larger `VITE_MAP_CLUSTER_RADIUS_PX` merges them into fewer bubbles; a smaller one shows more separate pins.
 
-## Privacy
+## Troubleshooting
 
-- **Home addresses are never shown exactly.** When a private address is saved, Signals moves its map point by 100–250 metres before storing it. The same address always moves to the same point, so the pin does not drift when the listing is saved again. The true point is never stored.
-- **Address search goes from the person's browser to the provider.** Whatever someone types into a location field is sent to Google or Photon to get suggestions.
-
-## Provider terms to check
-
-The terms of each provider limit what you may store and which map you may show it on. These are contract terms, not technical limits, so the software cannot enforce them. Read them before going live; this summary is not legal advice.
-
-| Provider | Storing map points | Showing on another provider's map | Attribution |
-|---|---|---|---|
-| Google | Points from Places: up to 30 days. Points from Geocoding: up to 30 days, or longer only when each is kept for one user. Google place IDs may be kept | Not allowed | Google branding on the map |
-| Mappls (MapmyIndia) | Restricted under the standard terms; get written terms for storage | Not allowed without written agreement | Mappls logo wherever its data is shown |
-| OpenStreetMap data (Photon, Nominatim) | Allowed under the Open Database Licence | Allowed | "© OpenStreetMap contributors" |
-
-Blue Dots stores one map point per listing and shows it on a public map to everyone, so the storage limits matter for any instance on Google. The project is reviewing how to meet Google's 30-day limit, for example by storing Google place IDs and refreshing points within 30 days ([signals-dpg#875](https://github.com/Blue-Dots-Economy/signals-dpg/issues/875)). Until that lands, take your own advice on whether the Google setup fits your use. The open setup (self-hosted OpenStreetMap tiles and Photon) has no storage limits.
-
-## Related
-
-- [Cost & Sizing](/about/cost-and-sizing/): running costs at a typical deployment size.
-- [Configuration](/deploy/configure/configuration/): where other configuration values live.
-- [Building Search Requests](/api/search-requests/): searching by distance and by typed place.
+| Symptom | Usual cause | Fix |
+|---|---|---|
+| Map is blank after raising the listing cap | `VITE_MAP_MARKER_CAP` at or above `MARKERS_MAX_LIMIT` | Raise `MARKERS_MAX_LIMIT` above the cap |
+| Google map fails to load | Maps JavaScript API not enabled, or the page's host missing from the key's referrers | Enable the API; add `https://<host>/*` to the browser key |
+| Listings saved without a map point | Server key rejected (wrong egress IP), or the address resolved only to a state | Check the egress IPs on the server key; check `GEOCODING_COUNTRY` results |
+| Address suggestions from other countries | No country set | Set `VITE_GEO_COUNTRY`, `GEOCODING_COUNTRY` and the aggregator `geoCountry` |
+| Suggestions slow or missing on the default setup | Public Photon throttling | Use Google or a self-hosted Photon |
+| Google suggestions but a Leaflet map | Key set without `VITE_MAP_PROVIDER=google-maps` | Set the provider; this combination breaks Google's terms |
