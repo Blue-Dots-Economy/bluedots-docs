@@ -22,9 +22,9 @@ The same provider usually does all three. The choice of provider affects address
 | **Free default** (Leaflet map with OpenStreetMap, Photon address search) | Weak. Misses many localities and partial addresses | Free | Demos, training and small trials only. Its public servers are meant for light use and can block heavy traffic |
 | **Google Maps** | Strong | Free up to a monthly allowance, then charged per use | Most production instances. All live instances use it today |
 | **Self-hosted open maps** (your own OpenStreetMap map and Photon server) | Weaker than Google | Hosting cost only | Programmes that must keep every location with no provider limits. Your own address search works today; using your own map server needs a small change in Blue Dots |
-| **Mappls (MapmyIndia)** | Strong | Price on request | Programmes that need an Indian provider. Not yet supported in Blue Dots |
+| **Mappls (MapmyIndia)** | Strong | Price on request | Programmes that need an Indian provider. India only. Needs Mappls to enable coordinates on the account and a commercial agreement for keeping map points (see below) |
 
-Our recommendation is Google Maps for a public instance. Use the free default for trials, and plan for self-hosted open maps if the provider terms below do not fit your programme.
+Our recommendation is Google Maps for a public instance, or Mappls where the programme needs an Indian provider. Use the free default for trials, and plan for self-hosted open maps if the provider terms below do not fit your programme.
 
 ## What Google Maps costs
 
@@ -68,6 +68,16 @@ The map grows with public visitors, including people who never sign in, so it is
 
 Google has no automatic spending cap. A budget in Google only sends an email after money is spent. The real limit is a daily usage limit on each service, which the SI sets. When it is reached, the map or address search stops working until the next day. Agree that limit with the SI before going live, set above normal daily use.
 
+## What Mappls costs
+
+Mappls prices on request, through MapmyIndia's sales team. Points to clear with them:
+
+- **What counts as a transaction.** Mappls counts one each time results are fetched. Address search and finding the point of a picked address are counted separately, so one address typed costs several suggestion transactions plus one point lookup.
+- **Keeping map points.** Blue Dots stores one point for each listing. MapmyIndia does not allow storing its results without a commercial agreement, so include this in the agreement.
+- **Account settings.** Coordinates are not on by default, and the dark-mode map style is enabled per account. Ask for both when you request the keys.
+
+Mappls needs two keys: one for the browser and one for the server. The SI sets them up as described in [Set up Mappls](/deploy/configure/maps/#set-up-mappls).
+
 ## How many listings the map can show
 
 The map has been tested with far more listings than any live instance holds today. It stays smooth to move and zoom, but it draws more slowly the first time on low-end phones. The SI sets how many listings load at once, and when an area has more, the map asks the visitor to zoom in. The test results are in [How far the map scales](/deploy/configure/maps/#how-far-the-map-scales).
@@ -75,7 +85,7 @@ The map has been tested with far more listings than any live instance holds toda
 ## Privacy
 
 - **Home addresses are never shown exactly.** Blue Dots moves the map point of a private address by 100 to 250 metres before storing it. The exact point is never stored.
-- **Typed addresses go to the provider.** Whatever someone types into a location field is sent to Google or Photon to get suggestions. Mention this in your privacy notice.
+- **Typed addresses go to the provider.** Whatever someone types into a location field is sent to Google, Mappls or Photon to get suggestions. Mention this in your privacy notice.
 
 ## Provider terms to clear
 
@@ -84,14 +94,14 @@ Each provider's terms limit what you may keep and which map you may show it on. 
 | Provider | Keeping map points | Showing on another provider's map | Credit to show |
 |---|---|---|---|
 | [Google](https://cloud.google.com/maps-platform/terms/maps-service-terms) | Up to 30 days, or longer only when each point is kept for one user | Not allowed | Google branding on the map |
-| [Mappls](https://about.mappls.com/api/terms-&-conditions) | Restricted; written terms needed | Not allowed without written agreement | Mappls logo wherever its data appears |
+| [Mappls](https://about.mappls.com/api/terms-&-conditions) | Not allowed without a commercial agreement | Not allowed without written agreement | "Powered by Mappls" wherever its data appears (Blue Dots shows it on the map and under address suggestions) |
 | OpenStreetMap (self-hosted) | Allowed under the Open Database Licence | Allowed | "© OpenStreetMap contributors" |
 
 Blue Dots keeps one map point for each listing and shows it on a public map to everyone, so Google's 30-day limit matters for every instance on Google. The project is reviewing how to meet it, for example by keeping Google's place identifier and refreshing the point within 30 days ([signals-dpg#875](https://github.com/Blue-Dots-Economy/signals-dpg/issues/875)). Until that lands, your legal team should decide whether the Google option fits your programme. Self-hosted open maps have no such limit.
 
 ## Decisions to make before going live
 
-1. Which provider the instance uses: Google, self-hosted open maps, or the free default for a trial only.
-2. Who owns the Google account and its billing, and the daily usage limits.
+1. Which provider the instance uses: Google, Mappls, self-hosted open maps, or the free default for a trial only.
+2. Who owns the Google or Mappls account and its billing, and the usage limits.
 3. Whether your legal team accepts the provider's terms on keeping map points.
 4. Where the map opens and which country address search is limited to.
