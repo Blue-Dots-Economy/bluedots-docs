@@ -13,7 +13,6 @@ This page is for the system integrator (SI) and DevOps. It lists the settings fo
 | Google | `google-maps` | Google Places and Google Geocoding (keys set) |
 | Mappls (MapmyIndia, India only) | `mappls` | Mappls search plugin in the browser, Mappls Geocode on the server (keys set) |
 | Self-hosted Photon | `leaflet` | Your Photon server (`MAP_GEOCODER_URL`, `VITE_MAP_SEARCH_URL`) |
-| Mapbox map | `mapbox` | Photon |
 
 The Leaflet map loads tiles from the public OpenStreetMap tile server (`tile.openstreetmap.org`) unless `VITE_MAP_TILES_URL` points at your own. The public tile server and public Photon are best-effort services that may throttle or block heavy use, and Blue Dots logs a warning at startup while it uses them.
 
@@ -29,9 +28,8 @@ Runtime settings (`ui.runtimeConfig` in the Helm chart). A change needs a restar
 
 | Setting | Default | What it does |
 |---|---|---|
-| `VITE_MAP_PROVIDER` | `leaflet` | `leaflet`, `google-maps`, `mappls` or `mapbox` |
+| `VITE_MAP_PROVIDER` | `leaflet` | `leaflet`, `google-maps` or `mappls`. Any other value turns the map and address search off |
 | `VITE_MAP_PROVIDER_API_KEY` | empty | Browser key for the chosen provider: the Google browser key, or the Mappls Web Application key. Replaces `VITE_GOOGLE_MAPS_API_KEY`, which is still read for one release |
-| `VITE_MAPBOX_ACCESS_TOKEN` | empty | Needed only with `mapbox` |
 | `VITE_MAP_TILES_URL` | public OpenStreetMap | Tile address for the Leaflet map |
 | `VITE_MAP_SEARCH_URL` | public Photon | Autocomplete server for the Leaflet map. Replaces `VITE_PHOTON_URL`, which is still read for one release |
 | `VITE_GEO_COUNTRY` | empty | ISO 3166-1 alpha-2 code, for example `IN`, to restrict autocomplete to one country |
@@ -50,8 +48,8 @@ Runtime settings (`ui.runtimeConfig` in the Helm chart). A change needs a restar
 | `MAP_GEOCODER_URL` | public Photon | Geocoding server with `leaflet`. Replaces `PHOTON_URL`, which is still read for one release |
 | `GEOCODING_COUNTRY` | empty | ISO alpha-2 code. Results outside the country, or that resolve only to a whole state or country, count as not found, so no vague pin is stored. With `mappls` it must be `IN` or empty |
 | `GEOCODING_BOUNDARY_PATH` | empty | GeoJSON country boundary. Caller-supplied points outside it fail with `400 LOCATION_OUTSIDE_COUNTRY`. Missing or unreadable disables the check with a warning at boot |
-| `GEO_CACHE_TTL_SECONDS` | `2592000` (30 days) | How long a geocoding result is reused |
-| `GEO_CACHE_NEGATIVE_TTL_SECONDS` | `3600` | How long a "not found" result is reused |
+| `GEO_CACHE_TTL_SECONDS` | `2592000` (30 days) | How long a geocoding result is reused. `0` turns this cache off |
+| `GEO_CACHE_NEGATIVE_TTL_SECONDS` | `3600` | How long a "not found" result is reused. `0` turns this cache off |
 | `GEO_RETRY_ATTEMPTS`, `GEO_RETRY_BACKOFF_MS` | `2`, `300` | Retries on transient provider errors |
 | `GEO_RESOLVE_DAILY_CAP` | `5000` | Daily cap on live provider calls for typed places in [search requests](/api/search-requests/) |
 | `GEO_CREATE_DAILY_CAP` | empty (no cap) | Daily cap (UTC) on live provider calls when listings are saved without a picked point. Past it, listings are saved without a map point until the next day |
@@ -181,10 +179,10 @@ Tuning:
 |---|---|---|
 | Map is blank after raising the listing cap | `VITE_MAP_MARKER_CAP` at or above `MARKERS_MAX_LIMIT` | Raise `MARKERS_MAX_LIMIT` above the cap |
 | Google map fails to load | Maps JavaScript API not enabled, or the page's host missing from the key's referrers | Enable the API; add `https://<host>/*` to the browser key |
-| Listings saved without a map point | Server key rejected (wrong egress IP), the address resolved only to a state, or `GEO_CREATE_DAILY_CAP` reached (logged as `spend_cap`) | Check the egress IPs on the server key; check `GEOCODING_COUNTRY` results; raise the cap |
+| Listings saved without a map point | Server key rejected (wrong egress IP), the address resolved only to a state, `GEO_CREATE_DAILY_CAP` reached (logged as `spend_cap`), or the Mappls hourly/daily transaction limit reached (logged as `quota`) | Check the egress IPs on the server key; check `GEOCODING_COUNTRY` results; raise the cap or the Mappls limit |
 | Address suggestions from other countries | No country set | Set `VITE_GEO_COUNTRY`, `GEOCODING_COUNTRY` and the aggregator `geoCountry` |
 | Suggestions slow or missing on the default setup | Public Photon throttling | Use Google, Mappls or a self-hosted Photon |
-| Google suggestions but a Leaflet map | Key set without `VITE_MAP_PROVIDER=google-maps` | Set the provider; this combination breaks Google's terms |
+| Listings geocoded by Google but shown on a Leaflet map | `MAP_PROVIDER` unset on the Signals API while the old `GOOGLE_GEOCODING_API_KEY` is set | Set `MAP_PROVIDER` (and `VITE_MAP_PROVIDER`) to `google-maps`; this combination breaks Google's terms |
 | Signals API does not start: `MAP_PROVIDER=mappls requires MAP_PROVIDER_API_KEY.` | Mappls Cloud Application key missing | Set `mappls_cloud_key` (or `MAP_PROVIDER_API_KEY`) |
 | Signals API does not start: `MAP_PROVIDER=mappls covers India only` | `GEOCODING_COUNTRY` set to another country | Set it to `IN` or leave it empty |
 | Mappls map or suggestions fail to load | The page's host is not whitelisted on the Web Application key | Add the host in the Mappls console |
