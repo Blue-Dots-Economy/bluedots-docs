@@ -83,6 +83,8 @@ With the [automation repository](https://github.com/Blue-Dots-Economy/bluedots-a
 | `aggregator_google_maps_api_key` | Aggregator `web.googleMapsApiKey` (the web pod's `GOOGLE_MAPS_API_KEY`) | Browser |
 | `google_geocoding_api_key` | Signals `api.secrets.data.GOOGLE_GEOCODING_API_KEY` | Server |
 
+The automation still renders the Google keys under their old names, which Signals reads for one release. Moving them to the new names is tracked in [bluedots-automation#365](https://github.com/Blue-Dots-Economy/bluedots-automation/issues/365).
+
 For Mappls (rendered only when the provider is `mappls`, so a Google deployment is unaffected):
 
 | Key in `secrets.yaml` | Becomes | Kind |
@@ -106,7 +108,7 @@ An existing `global-values.yaml` that predates the `_map_provider` anchor must a
 | Aggregator browser key | Maps JavaScript API, Places API (New) | HTTP referrers: `https://<aggregator host>/*` |
 | Signals server key | Geocoding API | IP addresses: the cluster's egress IPs. On AWS, every NAT gateway IP (one per availability zone): `cd network && terragrunt output nat_gateway_public_ips` |
 
-4. Set the keys and `VITE_MAP_PROVIDER=google-maps`, then restart Signals UI, Signals API and the aggregator web app.
+4. Set the keys: the Signals browser key as `VITE_MAP_PROVIDER_API_KEY`, the Signals server key as `MAP_PROVIDER_API_KEY`, and the aggregator browser key as `GOOGLE_MAPS_API_KEY`. Set the provider to `google-maps` on Signals UI (`VITE_MAP_PROVIDER`), Signals API (`MAP_PROVIDER`) and the aggregator (`MAP_PROVIDER`), then restart all three.
 
 Clusters whose nodes run in public subnets have no NAT gateway, so egress uses each node's public IP, which changes when a node is replaced. Give them a fixed egress before restricting the server key by IP. Use separate keys and projects per environment so quotas and costs stay apart.
 
