@@ -36,7 +36,7 @@ Runtime settings (`ui.runtimeConfig` in the Helm chart). A change needs a restar
 | `VITE_MAP_SEARCH_URL` | public Photon | Autocomplete server for the Leaflet map. Replaces `VITE_PHOTON_URL`, which is still read for one release |
 | `VITE_GEO_COUNTRY` | empty | ISO 3166-1 alpha-2 code, for example `IN`, to restrict autocomplete to one country |
 | `VITE_MAP_DEFAULT_CENTER` | empty (all of India) | Where the map opens, as `latitude,longitude` |
-| `VITE_MAP_DEFAULT_ZOOM` | `12` | Opening zoom level |
+| `VITE_MAP_DEFAULT_ZOOM` | `5` | Opening zoom level |
 | `VITE_MAP_MARKER_CAP` | `10000` | Most listings fetched per participant type for one map view, at every zoom |
 | `VITE_MAP_CLUSTER_RADIUS_PX` | `80` | Screen distance in pixels within which listings merge into one bubble (20 to 300) |
 | `VITE_MAP_CLUSTER_ZOOM_ANIM_MS` | `2000` | Zoom animation length when a Google-map bubble is clicked; `0` is instant |
@@ -54,6 +54,7 @@ Runtime settings (`ui.runtimeConfig` in the Helm chart). A change needs a restar
 | `GEO_CACHE_NEGATIVE_TTL_SECONDS` | `3600` | How long a "not found" result is reused |
 | `GEO_RETRY_ATTEMPTS`, `GEO_RETRY_BACKOFF_MS` | `2`, `300` | Retries on transient provider errors |
 | `GEO_RESOLVE_DAILY_CAP` | `5000` | Daily cap on live provider calls for typed places in [search requests](/api/search-requests/) |
+| `GEO_CREATE_DAILY_CAP` | empty (no cap) | Daily cap (UTC) on live provider calls when listings are saved without a picked point. Past it, listings are saved without a map point until the next day |
 | `MARKERS_MAX_LIMIT` | `25000` (max 100,000) | Most listings one map request returns. Larger requests are capped. Keep it above `VITE_MAP_MARKER_CAP` |
 
 Private addresses are offset by 100–250 m before storage, keyed so the same address always lands on the same point.
@@ -116,6 +117,7 @@ Clusters whose nodes run in public subnets have no NAT gateway, so egress uses e
 
 - **Quotas** (APIs & Services → the API → Quotas): set a daily request quota on each API. This is the only hard stop; past it the API returns errors until the quota resets. A monthly free allowance of 70,000 is about 2,300 calls a day. Agree the value with the programme.
 - **Budget alert** (Billing → Budgets & alerts): notification only; it does not stop usage.
+- **Blue Dots cap** (Google or Mappls): `GEO_CREATE_DAILY_CAP` limits the lookups made when listings are saved, and `GEO_RESOLVE_DAILY_CAP` the lookups from search requests.
 
 ### Provider speed
 
@@ -179,9 +181,9 @@ Tuning:
 |---|---|---|
 | Map is blank after raising the listing cap | `VITE_MAP_MARKER_CAP` at or above `MARKERS_MAX_LIMIT` | Raise `MARKERS_MAX_LIMIT` above the cap |
 | Google map fails to load | Maps JavaScript API not enabled, or the page's host missing from the key's referrers | Enable the API; add `https://<host>/*` to the browser key |
-| Listings saved without a map point | Server key rejected (wrong egress IP), or the address resolved only to a state | Check the egress IPs on the server key; check `GEOCODING_COUNTRY` results |
+| Listings saved without a map point | Server key rejected (wrong egress IP), the address resolved only to a state, or `GEO_CREATE_DAILY_CAP` reached (logged as `spend_cap`) | Check the egress IPs on the server key; check `GEOCODING_COUNTRY` results; raise the cap |
 | Address suggestions from other countries | No country set | Set `VITE_GEO_COUNTRY`, `GEOCODING_COUNTRY` and the aggregator `geoCountry` |
-| Suggestions slow or missing on the default setup | Public Photon throttling | Use Google or a self-hosted Photon |
+| Suggestions slow or missing on the default setup | Public Photon throttling | Use Google, Mappls or a self-hosted Photon |
 | Google suggestions but a Leaflet map | Key set without `VITE_MAP_PROVIDER=google-maps` | Set the provider; this combination breaks Google's terms |
 | Signals API does not start: `MAP_PROVIDER=mappls requires MAP_PROVIDER_API_KEY.` | Mappls Cloud Application key missing | Set `mappls_cloud_key` (or `MAP_PROVIDER_API_KEY`) |
 | Signals API does not start: `MAP_PROVIDER=mappls covers India only` | `GEOCODING_COUNTRY` set to another country | Set it to `IN` or leave it empty |
