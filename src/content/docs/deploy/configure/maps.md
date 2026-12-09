@@ -1,6 +1,6 @@
 ---
 title: Maps & Address Search
-description: How to configure the map, address search and geocoding for a Blue Dots instance, set up and restrict Google Maps keys, cap usage, and tune the map for large numbers of listings.
+description: How to configure the map, address search and geocoding for a Blue Dots instance, set up and restrict Google Maps or Mappls keys, cap usage, and tune the map for large numbers of listings.
 ---
 
 This page is for the system integrator (SI) and DevOps. It lists the settings for the map, address search and geocoding, and how to apply the provider the programme chose. Choosing a provider, its cost and its terms are covered in [Maps and Location](/about/maps-and-location/).
@@ -11,13 +11,16 @@ This page is for the system integrator (SI) and DevOps. It lists the settings fo
 |---|---|---|
 | Default (nothing set) | `leaflet` (OpenStreetMap tiles) | Photon (`photon.komoot.io`) |
 | Google | `google-maps` | Google Places and Google Geocoding (keys set) |
-| Self-hosted Photon | `leaflet` | Your Photon server (`PHOTON_URL`, `VITE_PHOTON_URL`) |
+| Mappls (MapmyIndia, India only) | `mappls` | Mappls search plugin in the browser, Mappls Geocode on the server (keys set) |
+| Self-hosted Photon | `leaflet` | Your Photon server (`MAP_GEOCODER_URL`, `VITE_MAP_SEARCH_URL`) |
 | Mapbox map | `mapbox` | Photon |
 
-The Leaflet map loads tiles from the public OpenStreetMap tile server (`tile.openstreetmap.org`). The tile address is not configurable yet. The public tile server and public Photon are best-effort services that may throttle or block heavy use.
+The Leaflet map loads tiles from the public OpenStreetMap tile server (`tile.openstreetmap.org`) unless `VITE_MAP_TILES_URL` points at your own. The public tile server and public Photon are best-effort services that may throttle or block heavy use, and Blue Dots logs a warning at startup while it uses them.
 
-:::caution[Set the Google map and the Google key together]
-A Google key on its own switches address search to Google but leaves the map on Leaflet, because `VITE_MAP_PROVIDER` defaults to `leaflet`. Google's terms do not allow Google address data on a non-Google map. Whenever you set a Google browser key, also set `VITE_MAP_PROVIDER=google-maps`.
+Set the provider on both the Signals UI (`VITE_MAP_PROVIDER`) and the Signals API (`MAP_PROVIDER`), and on the aggregator (`MAP_PROVIDER`), to the same value.
+
+:::caution[Set the map and its key together]
+A Google or Mappls key on its own does not switch the map. Google's and Mappls' terms do not allow their address data on another provider's map. Whenever you set a provider key, also set the provider to `google-maps` or `mappls`.
 :::
 
 ## Signals UI settings
@@ -26,10 +29,11 @@ Runtime settings (`ui.runtimeConfig` in the Helm chart). A change needs a restar
 
 | Setting | Default | What it does |
 |---|---|---|
-| `VITE_MAP_PROVIDER` | `leaflet` | `leaflet`, `google-maps` or `mapbox` |
-| `VITE_GOOGLE_MAPS_API_KEY` | empty | Browser key for the Google map and Places autocomplete. Empty means Photon |
+| `VITE_MAP_PROVIDER` | `leaflet` | `leaflet`, `google-maps`, `mappls` or `mapbox` |
+| `VITE_MAP_PROVIDER_API_KEY` | empty | Browser key for the chosen provider: the Google browser key, or the Mappls Web Application key. Replaces `VITE_GOOGLE_MAPS_API_KEY`, which is still read for one release |
 | `VITE_MAPBOX_ACCESS_TOKEN` | empty | Needed only with `mapbox` |
-| `VITE_PHOTON_URL` | public Photon | Autocomplete server when there is no Google key |
+| `VITE_MAP_TILES_URL` | public OpenStreetMap | Tile address for the Leaflet map |
+| `VITE_MAP_SEARCH_URL` | public Photon | Autocomplete server for the Leaflet map. Replaces `VITE_PHOTON_URL`, which is still read for one release |
 | `VITE_GEO_COUNTRY` | empty | ISO 3166-1 alpha-2 code, for example `IN`, to restrict autocomplete to one country |
 | `VITE_MAP_DEFAULT_CENTER` | empty (all of India) | Where the map opens, as `latitude,longitude` |
 | `VITE_MAP_DEFAULT_ZOOM` | `12` | Opening zoom level |
@@ -41,9 +45,10 @@ Runtime settings (`ui.runtimeConfig` in the Helm chart). A change needs a restar
 
 | Setting | Default | What it does |
 |---|---|---|
-| `GOOGLE_GEOCODING_API_KEY` | empty | Server key for Google Geocoding when a listing is saved. Empty means Photon |
-| `PHOTON_URL` | public Photon | Geocoding server when there is no Google key |
-| `GEOCODING_COUNTRY` | empty | ISO alpha-2 code. Results outside the country, or that resolve only to a whole state or country, count as not found, so no vague pin is stored |
+| `MAP_PROVIDER` | empty | `leaflet`, `google-maps` or `mappls`. Checked at startup: an unknown value, or `google-maps` / `mappls` without a key, stops the API from starting. Unset keeps the old rule (Google when `GOOGLE_GEOCODING_API_KEY` is set, else Photon) for one release |
+| `MAP_PROVIDER_API_KEY` | empty | Server key for geocoding a listing when it is saved: the Google server key, or the Mappls Cloud Application key. Replaces `GOOGLE_GEOCODING_API_KEY`, which is still read for one release |
+| `MAP_GEOCODER_URL` | public Photon | Geocoding server with `leaflet`. Replaces `PHOTON_URL`, which is still read for one release |
+| `GEOCODING_COUNTRY` | empty | ISO alpha-2 code. Results outside the country, or that resolve only to a whole state or country, count as not found, so no vague pin is stored. With `mappls` it must be `IN` or empty |
 | `GEOCODING_BOUNDARY_PATH` | empty | GeoJSON country boundary. Caller-supplied points outside it fail with `400 LOCATION_OUTSIDE_COUNTRY`. Missing or unreadable disables the check with a warning at boot |
 | `GEO_CACHE_TTL_SECONDS` | `2592000` (30 days) | How long a geocoding result is reused |
 | `GEO_CACHE_NEGATIVE_TTL_SECONDS` | `3600` | How long a "not found" result is reused |
@@ -53,25 +58,39 @@ Runtime settings (`ui.runtimeConfig` in the Helm chart). A change needs a restar
 
 Private addresses are offset by 100–250 m before storage, keyed so the same address always lands on the same point.
 
+When someone picks an address suggestion, the browser sends its point with the listing, and the server does not geocode it again. The server key is used only for addresses that arrive without a point: text typed without picking a suggestion, bulk uploads, and aggregator submissions where no suggestion was picked.
+
 ## Aggregator settings
 
 The aggregator registration forms have their own address autocomplete.
 
 | Setting | Default | What it does |
 |---|---|---|
+| `MAP_PROVIDER` | empty | `mappls` uses the Mappls search plugin; `leaflet` forces Photon; empty or `google-maps` uses Google when its key is set, else Photon |
 | `GOOGLE_MAPS_API_KEY` | empty | Browser key for Places autocomplete. Empty means Photon |
+| `MAPPLS_WEB_KEY` | empty | Mappls Web Application key, used with `mappls`. The aggregator needs no Mappls server key: Signals geocodes what arrives without a point |
+| `MAPPLS_SEARCH_TIMEOUT_MS` | `8000` | How long a Mappls lookup may take before the pick is kept without a point |
 | `PHOTON_URL` | public Photon | Autocomplete server when there is no Google key |
 | `geoCountry` (Helm value) | empty | ISO alpha-2 code to restrict autocomplete |
 
 ## Where the values go on a cloud deployment
 
-With the [automation repository](https://github.com/Blue-Dots-Economy/bluedots-automation), the three Google keys go in the environment's `secrets.yaml`:
+With the [automation repository](https://github.com/Blue-Dots-Economy/bluedots-automation), the provider is set once through the `_map_provider` anchor in `global-values.yaml` (`leaflet`, `google-maps` or `mappls`), which feeds Signals UI, Signals API and the aggregator. The keys go in the environment's `secrets.yaml`. For Google:
 
 | Key in `secrets.yaml` | Becomes | Kind |
 |---|---|---|
 | `google_maps_api_key` | Signals `ui.runtimeConfig.VITE_GOOGLE_MAPS_API_KEY` | Browser |
 | `aggregator_google_maps_api_key` | Aggregator `web.googleMapsApiKey` (the web pod's `GOOGLE_MAPS_API_KEY`) | Browser |
 | `google_geocoding_api_key` | Signals `api.secrets.data.GOOGLE_GEOCODING_API_KEY` | Server |
+
+For Mappls (rendered only when the provider is `mappls`, so a Google deployment is unaffected):
+
+| Key in `secrets.yaml` | Becomes | Kind |
+|---|---|---|
+| `mappls_web_key` | Signals `ui.mapplsWebKey` (`VITE_MAP_PROVIDER_API_KEY`) and aggregator `web.mapplsWebKey` (`MAPPLS_WEB_KEY`) | Browser |
+| `mappls_cloud_key` | Signals `api.mapplsCloudKey` (`MAP_PROVIDER_API_KEY`) | Server |
+
+An existing `global-values.yaml` that predates the `_map_provider` anchor must add it and point `api.config.MAP_PROVIDER`, `ui.runtimeConfig.VITE_MAP_PROVIDER` and `web.mapProvider` at it.
 
 `VITE_MAP_PROVIDER`, `VITE_MAP_MARKER_CAP`, `VITE_MAP_CLUSTER_RADIUS_PX` and the other UI values go in `global-values.yaml` under `ui.runtimeConfig`. The country is set once through the `_geo_country` anchor. See [Configuration](/deploy/configure/configuration/) for the other values.
 
@@ -114,6 +133,26 @@ Geocoding runs on the server when a listing is saved, so its time adds to the sa
 - The Google map shows a Map / Satellite switch and Google attribution.
 - Google Maps Platform → Metrics shows calls per API within a few minutes. Billing reports count billable events by SKU, which can differ slightly from the request counts on the APIs dashboard.
 
+## Set up Mappls
+
+Mappls (MapmyIndia) covers India only.
+
+1. Get two applications from Mappls:
+   - a **Web Application** for the browser: the map, the search plugin, and the point of a picked suggestion;
+   - a **Cloud Application** for the server: geocoding addresses that arrive without a point.
+2. Ask Mappls to enable coordinates on both: Place Details on the Web Application and Geocode on the Cloud Application. They are not on by default. Without them a picked or typed address gets no point, and the API logs a `config_error`.
+3. Restrict the Web Application key to each Signals and aggregator host (domain whitelisting in the Mappls console). Mappls can also whitelist a static IP.
+4. For dark mode, ask Mappls to enable the `standard-night` style on the account. Without it the map stays on the day style in dark mode.
+5. Set `mappls` as the provider and the two keys, set `GEOCODING_COUNTRY` to `IN` or leave it empty, then restart Signals UI, Signals API and the aggregator web app.
+
+Mappls counts a transaction each time results are fetched, and counts the search and the point lookup separately. Agree the pricing and the terms on keeping map points with MapmyIndia before going live (see [Maps and Location](/about/maps-and-location/)).
+
+### Check it works
+
+- The map shows Mappls tiles and "Powered by Mappls".
+- Type part of an address into a location field and pick a suggestion. After saving, the listing sits at the right place on the map.
+- The Signals API log has no `config_error` from the geocoder.
+
 ## How far the map scales
 
 The map requests listings for the visible area (a bounding box), separately for each participant type, up to `VITE_MAP_MARKER_CAP` per type. When an area holds more, it shows "N+ in this area" and asks the visitor to zoom in. Listings cluster at every zoom. A bubble whose listings share one point offers "View these N in the list".
@@ -142,3 +181,8 @@ Tuning:
 | Address suggestions from other countries | No country set | Set `VITE_GEO_COUNTRY`, `GEOCODING_COUNTRY` and the aggregator `geoCountry` |
 | Suggestions slow or missing on the default setup | Public Photon throttling | Use Google or a self-hosted Photon |
 | Google suggestions but a Leaflet map | Key set without `VITE_MAP_PROVIDER=google-maps` | Set the provider; this combination breaks Google's terms |
+| Signals API does not start: `MAP_PROVIDER=mappls requires MAP_PROVIDER_API_KEY.` | Mappls Cloud Application key missing | Set `mappls_cloud_key` (or `MAP_PROVIDER_API_KEY`) |
+| Signals API does not start: `MAP_PROVIDER=mappls covers India only` | `GEOCODING_COUNTRY` set to another country | Set it to `IN` or leave it empty |
+| Mappls map or suggestions fail to load | The page's host is not whitelisted on the Web Application key | Add the host in the Mappls console |
+| Picked Mappls address saved without a map point; `config_error` in the logs | Coordinates not enabled on the Mappls applications | Ask Mappls to enable Place Details (web) and Geocode (cloud) coordinates |
+| Mappls map stays light in dark mode | `standard-night` style not enabled on the account | Ask Mappls to enable it |
