@@ -79,7 +79,7 @@ src/releases/<sprint>/<entry>/notes.md               # release-wide notes, human
 src/releases/<sprint>/<entry>/components/<repo>.md   # one per repo that cut the tag, CI-owned
 ```
 
-- **Ownership:** the `create-release` workflow in each service repo writes only `components/<repo>.md`, on a `release-notes/<tag>` branch and PR into `main`. It never touches `notes.md`. People write `notes.md`, drafted by the `release-page` skill and edited by hand. Sections and tone: `docs/release-notes-style.md`.
+- **Ownership:** the `create-release` workflow in each service repo writes only `components/<repo>.md`, on a `release-notes/<tag>` branch and PR. Candidate tags (`-rcN`) open it into `develop`, so the entry is checked on the dev site during UAT; release and hotfix tags open it into `main`, the live site. Candidate entries reach the live site with the next `develop` → `main` promotion. It never touches `notes.md`. People write `notes.md`, drafted by the `release-page` skill and edited by hand. Sections and tone: `docs/release-notes-style.md`.
 - **Merging the `release-notes/<tag>` PR publishes the entry.** An entry with no `notes.md` shows "Release-wide notes not written yet.", so run `release-page` before merging.
 - **Style:** `pnpm check:style` covers `notes.md`. Component files are exempt, like `api/`.
 - **Frontmatter:** quote `cut_at` (`'2026-10-14'`) and `commit`; unquoted YAML turns them into a date or a number and the build fails schema validation.
