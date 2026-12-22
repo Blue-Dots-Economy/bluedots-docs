@@ -9,7 +9,7 @@ A minor's profile stays a draft until a guardian signs it off. The guardian does
 
 ## The two steps
 
-1. **Send the sign-off.** Include the profile, the network and the statements the guardian saw. Without a code the answer is `428 guardian_otp_required`. Signals sends a one-time code to the guardian's verified contact. The answer carries `sent_to`, a masked version of that contact.
+1. **Send the sign-off.** Include the profile, the network and the statements the guardian saw. Without a code the answer is `428 guardian_otp_required`. Signals sends a one-time code to the guardian's verified contact. The answer carries `sent_to`, a masked version of that contact, for example `***1234`.
 2. **Send the same body with the code.** Add the header `X-Guardian-OTP: <code>`. Signals writes the records and the profile goes live.
 
 ```http
@@ -33,7 +33,7 @@ Each statement is `profile_creation` or `action`. An `action` statement also nam
 Signals checks everything before it sends a code, so a guardian never receives a code for a request that would fail.
 
 - The profile belongs to a minor and the signed-in account owns it.
-- The guardian account is allowed to act as a guardian. A guardian known to be a minor is refused with `GUARDIAN_NOT_ELIGIBLE`.
+- The guardian account is allowed to act as a guardian. A guardian known to be a minor is refused with `guardian_not_eligible`.
 - Every version is the current one. Otherwise the answer is `409 consent_version_stale` with `current_version`.
 - Every action named in a statement exists and matches.
 

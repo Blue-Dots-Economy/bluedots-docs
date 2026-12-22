@@ -22,7 +22,9 @@ The old consent routes are gone. Calls to them answer `404`. Use the replacement
 | `POST /consent/u18/profile-consent/issue` and `/verify` | `POST /guardian-sign-offs` |
 | `POST /consent/u18/profile-consent/precreate/issue` and `/precreate/verify` | `POST /guardian-sign-offs` |
 | `POST /consent/u18/profile-consent/finalize` | `POST /guardian-sign-offs` |
-| `consentAttempt` query parameter on `GET /auth/session/login` | Removed. Send consent with `POST /consent-records` after sign-in |
+| `POST /consent/u18/guardian` and `/guardian/verify` | `POST /guardian-sign-offs` |
+| `POST /consent/u18/signup/guardian` and `/signup/guardian/verify` | `POST /auth/minor-signup/guardian` |
+| `consentAttempt` query parameter on `GET /auth/session/login` | Ignored. Login still works. Send consent with `POST /consent-records` after sign-in |
 
 All paths above start with `/api/v1`.
 

@@ -45,6 +45,10 @@ The caller sends the version the person was shown. Signals accepts it only when 
 
 Fetch the new text, show it, and send the request again with `current_version`. Never fill in the version for the person.
 
+## Error codes
+
+Problem bodies carry a lowercase `code`, such as `consent_version_stale`. Older clients may also read the upper-case `error` field with the same name, such as `CONSENT_VERSION_STALE`. Both are sent. New code should read `code`.
+
 ## Record a consent
 
 Send one object, or an array of up to 100.
@@ -62,7 +66,7 @@ Idempotency-Key: 6f2c1b3e-…
 ```
 
 - **Signed-in person.** They record for their own account. The channel is always `self`.
-- **Organisation caller.** Send `account_id`. You can record only for accounts and profiles in your custody, and you cannot withdraw. A minor's profile is refused with `u18_not_allowed`.
+- **Organisation caller.** Send `account_id`. You can record only for accounts and profiles in your custody, and you cannot withdraw platform terms or privacy for a person. You can withdraw `profile_creation` consent for a profile in your custody. A minor's profile is refused with `u18_not_allowed`.
 - **One record.** The answer is `201` with a `Location` header and the record.
 - **A batch.** The answer is `200` with a `results` entry for each item and a `summary`.
 - **Already current.** If the same consent is already held at this version, the answer is `200` with the held record and nothing new is written.
@@ -90,7 +94,7 @@ Send the same request with `"decision": "withdrawn"`. A withdrawal withdraws the
 - **Profile consent.** A live profile pauses. Signals publishes the pause event after the change is saved.
 - **Platform terms or privacy.** While the newest record for either is `withdrawn`, the account cannot create or edit profiles, start actions or respond to them. Those requests answer `422 consent_required`. This includes an organisation acting for the account. The holder gives consent again to lift it.
 - **Action consent** cannot be withdrawn.
-- **Organisations** cannot withdraw for a person.
+- **Organisations** cannot withdraw platform terms or privacy for a person (`422 consent_not_withdrawable`). An organisation with custody of a profile can withdraw its `profile_creation` consent, which pauses the profile.
 
 ## Retrying safely
 
@@ -100,7 +104,7 @@ Send an `Idempotency-Key` header on `POST /api/v1/consent-records` and `POST /ap
 
 The voice bot routes keep the same request and response shapes: `POST` and `GET /api/v1/admin/participant`, and `POST /api/v1/action/perform`. They write to the same history. On `/admin/participant`, a `compliance` entry with `channel: voice` records the person's consent. After a version bump the next call records it again, so a returning caller is asked once for the new text.
 
-If the holder has withdrawn terms or privacy, an organisation writing to that account through `/admin/participant` gets `422 CONSENT_REQUIRED`. A voice call from the holder can give consent again.
+If the holder has withdrawn terms or privacy, an organisation writing to that account through `/admin/participant` gets `422 consent_required`. A voice call from the holder can give consent again.
 
 ## Related pages
 
