@@ -1,51 +1,123 @@
 ---
 title: Upgrade an EKS cluster
-description: Move a Blue Dots EKS cluster to a newer Kubernetes version, one minor version at a time.
+description: Move a Blue Dots instance on AWS to a newer Kubernetes version, one minor version at a time.
 sidebar:
   order: 3
 ---
 
-This page is for instances provisioned with `deploy/provision_infra.sh` in [bluedots-automation](https://github.com/Blue-Dots-Economy/bluedots-automation).
+This page is for Blue Dots instances provisioned with `deploy/provision_infra.sh` in [bluedots-automation](https://github.com/Blue-Dots-Economy/bluedots-automation). The path from 1.35 to 1.37 was run on a Blue Dots test instance with two nodes, one in each zone, and the database inside the cluster.
 
-Upgrade one minor version at a time (1.35 → 1.36 → 1.37). Treat it as one-way. Run the commands from `deploy/` with `INSTANCE_DIR` exported.
+## What gets upgraded
+
+| Part | How it is upgraded |
+|---|---|
+| Control plane | `cluster.version` in your instance's `infra.yaml` |
+| Nodes (one managed node group) | Follows `cluster.version` |
+| `vpc-cni`, `coredns`, `kube-proxy`, EBS CSI driver | Follow `cluster.version` |
+| Cluster Autoscaler, if you switched it on | Image tag in the `common-services` chart |
+
+The Blue Dots services themselves need no change.
 
 ## What to expect
 
-- Each version step takes about 20 to 30 minutes, not counting backups and checks.
-- Nodes are replaced one by one. With the database running in the cluster, the apps are down for a few minutes while it moves to a new node. The APIs may crash and restart until it is back.
-- Going from 1.35 to 1.37 means two such outages.
-- These figures come from a two-node test cluster with one node in each zone. A single-node cluster has not been tested.
+- Upgrade one version at a time: 1.35 → 1.36 → 1.37.
+- With two nodes, each step took about 20 minutes, not counting your own checks.
+- With the database inside the cluster, PostgreSQL and Redis stop while they move to a new node. The apps are down for a few minutes, so book a maintenance window.
+- `aggregator-api` and `signals-api` may crash and restart until PostgreSQL is back.
+- A single-node instance has not been tested.
 
-## Before each step
+## 1. Connect to the instance
 
-1. Review AWS upgrade insights: `aws eks list-insights --cluster-name <cluster>`.
-2. Check the nodes run containerd 2.x: `kubectl get nodes -o wide`.
-3. Check for `externalIPs` (deprecated). No output means none:
-   `kubectl get svc -A -o json | jq -r '.items[]|select(.spec.externalIPs)|.metadata.name'`
-4. Check there is a node in every zone that holds a volume:
-   `kubectl get nodes -L topology.kubernetes.io/zone` and `kubectl describe pv`.
-5. Check no PodDisruptionBudget blocks a drain: `kubectl get pdb -A`.
-6. Look for hand-made changes to `aws-node`, `coredns` and `kube-proxy` in `kube-system`. Adopting them as add-ons can overwrite these.
-7. Back up the databases and agree a maintenance window.
+Get the latest code first. An apply from older code can try to remove the add-ons.
 
-## Upgrade
+```bash
+cd bluedots-automation && git pull
+cd deploy
+export INSTANCE_DIR=<your-instance-folder>
 
-1. Set `cluster.version` in `infra.yaml` to the next minor. Remove or update `aws.ebs_csi_addon_version` if set.
-2. `bash provision_infra.sh aws eks plan`. Expect in-place updates to the cluster, node group and add-ons. Stop if anything is replaced.
-3. `bash provision_infra.sh aws eks apply`. The control plane upgrades first, then the nodes, then the add-ons.
-4. Where the Cluster Autoscaler is on, run `bash deploy_services.sh deploy_common_services`. The chart default matches 1.37. While a cluster is on an older minor, set `clusterAutoscaler.image.tag` in `common-services-overrides.yaml` to that minor (for example `v1.36.2`), and remove it once the cluster reaches 1.37.
+# <name> and <environment> come from infra.yaml
+export CLUSTER=<name>-<environment>-cluster
+aws eks update-kubeconfig --name "$CLUSTER" --region <region>
+```
 
-## After
+Check that `cluster.version` in `infra.yaml` matches the running cluster:
 
-Insights named for an older version and marked "rollback compatibility" may show `ERROR` after an upgrade. They check whether you could roll back, and do not block the next upgrade.
+```bash
+aws eks describe-cluster --name "$CLUSTER" --query 'cluster.version' --output text
+```
 
-- `kubectl get nodes` shows the new version and every node `Ready`.
-- `kubectl get pods -A` shows nothing `Pending` or crash-looping.
-- `aws eks list-addons --cluster-name <cluster>` lists all four add-ons as expected.
-- Sign in and run the main user flows.
+## 2. Bring the add-ons under OpenTofu (first time only)
 
-## If a step fails
+Do this once, before changing the version.
 
-- Node update stuck on eviction: find the blocking PodDisruptionBudget, fix it and apply again.
-- Pod `Pending` with a volume zone conflict: add a node in the volume's zone.
-- Add-on update failed: read `aws eks describe-addon` for the cause before applying again.
+First look for settings someone changed by hand on `aws-node`, `coredns` or `kube-proxy` in `kube-system`. This step can overwrite them.
+
+```bash
+bash provision_infra.sh aws eks plan
+```
+
+Expect **3 to add** (the three add-ons) and **0 to destroy**. If the plan also changes the node group version, your nodes are behind the control plane and will be replaced. Then run:
+
+```bash
+bash provision_infra.sh aws eks apply
+```
+
+## 3. Upgrade one version
+
+Set the next version in `$INSTANCE_DIR/infra.yaml`:
+
+```yaml
+cluster:
+  version: "1.36"
+```
+
+```bash
+bash provision_infra.sh aws eks plan
+```
+
+Expect changes **in place** to the cluster, the node group and some add-ons. The OIDC provider may also show as changed. Stop if the plan replaces or destroys anything.
+
+```bash
+bash provision_infra.sh aws eks apply
+```
+
+The control plane goes first, then new nodes replace the old ones, then the add-ons update. You can watch the nodes from another terminal:
+
+```bash
+kubectl get nodes -L topology.kubernetes.io/zone -w
+```
+
+**Cluster Autoscaler.** Skip this if it is off. The chart default matches 1.37. While your cluster is on an older version, add this to `common-services-overrides.yaml`, and remove it at 1.37:
+
+```yaml
+clusterAutoscaler:
+  image:
+    tag: v1.36.2   # same minor as cluster.version
+```
+
+Then run `bash deploy_services.sh deploy_common_services`.
+
+## 4. Verify
+
+```bash
+kubectl get nodes
+kubectl get pods -A | grep -vE "Running|Completed"
+for a in vpc-cni coredns kube-proxy aws-ebs-csi-driver; do
+  aws eks describe-addon --cluster-name "$CLUSTER" --addon-name $a \
+    --query 'addon.[addonName,addonVersion,status]' --output text
+done
+```
+
+All nodes should show the new version and `Ready`, and all four add-ons `ACTIVE`. Sign in to the Signals and Aggregator portals and run the main flows. Then repeat steps 3 and 4 for the next version.
+
+Warnings named "rollback compatibility" for the older version may show `ERROR`. They are about going back, and do not block the next step.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| Pod `Pending` with a volume node affinity conflict | Add a node in the volume's zone |
+| Node update stuck on eviction | Find the blocking PodDisruptionBudget, then apply again |
+| Apps still crash-looping after a few minutes | Check the PostgreSQL pod in `common-services` first |
+| Add-on update failed | Read `aws eks describe-addon` for the cause before applying again |
+| Plan wants to destroy an add-on | Do not apply. Get the latest code |
