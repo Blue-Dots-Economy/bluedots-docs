@@ -7,6 +7,8 @@ sidebar:
 
 This page is for Blue Dots instances provisioned with `deploy/provision_infra.sh` in [bluedots-automation](https://github.com/Blue-Dots-Economy/bluedots-automation). The path from 1.35 to 1.37 was run on a Blue Dots test instance with two nodes, one in each zone, and the database inside the cluster.
 
+An instance that still keeps its infrastructure settings in `global-values.yaml` must move to `infra.yaml` first.
+
 ## What gets upgraded
 
 | Part | How it is upgraded |
@@ -62,7 +64,20 @@ Expect **3 to add** (the three add-ons) and **0 to destroy**. If the plan also c
 bash provision_infra.sh aws eks apply
 ```
 
-## 3. Upgrade one version
+## 3. Back up the database
+
+PostgreSQL moves to a new node during the upgrade, so take a backup first. For PostgreSQL inside the cluster:
+
+```bash
+kubectl -n common-services exec common-services-postgresql-0 -c postgresql -- \
+  bash -c 'PGPASSWORD="${POSTGRES_PASSWORD:-$(cat $POSTGRES_PASSWORD_FILE)}" pg_dumpall -U postgres' \
+  > postgres-before-upgrade.sql
+tail -5 postgres-before-upgrade.sql
+```
+
+The last lines should say `PostgreSQL database cluster dump complete`. The file holds your data and password hashes, so store it safely. On RDS, take a snapshot instead.
+
+## 4. Upgrade one version
 
 Set the next version in `$INSTANCE_DIR/infra.yaml`:
 
@@ -97,7 +112,7 @@ clusterAutoscaler:
 
 Then run `bash deploy_services.sh deploy_common_services`.
 
-## 4. Verify
+## 5. Verify
 
 ```bash
 kubectl get nodes
@@ -108,7 +123,7 @@ for a in vpc-cni coredns kube-proxy aws-ebs-csi-driver; do
 done
 ```
 
-All nodes should show the new version and `Ready`, and all four add-ons `ACTIVE`. Sign in to the Signals and Aggregator portals and run the main flows. Then repeat steps 3 and 4 for the next version.
+All nodes should show the new version and `Ready`, and all four add-ons `ACTIVE`. Sign in to the Signals and Aggregator portals and run the main flows. Then repeat steps 3 to 5 for the next version.
 
 Warnings named "rollback compatibility" for the older version may show `ERROR`. They are about going back, and do not block the next step.
 
