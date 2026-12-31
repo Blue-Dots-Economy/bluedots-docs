@@ -70,7 +70,7 @@ PostgreSQL moves to a new node during the upgrade, so take a backup first. For P
 
 ```bash
 kubectl -n common-services exec common-services-postgresql-0 -c postgresql -- \
-  bash -c 'PGPASSWORD="${POSTGRES_PASSWORD:-$(cat $POSTGRES_PASSWORD_FILE)}" pg_dumpall -U postgres' \
+  bash -c 'PGPASSWORD="${POSTGRES_POSTGRES_PASSWORD:-$(cat $POSTGRES_POSTGRES_PASSWORD_FILE)}" pg_dumpall -U postgres' \
   > postgres-before-upgrade.sql
 tail -5 postgres-before-upgrade.sql
 ```
@@ -126,6 +126,42 @@ done
 All nodes should show the new version and `Ready`, and all four add-ons `ACTIVE`. Sign in to the Signals and Aggregator portals and run the main flows. Then repeat steps 3 to 5 for the next version.
 
 Warnings named "rollback compatibility" for the older version may show `ERROR`. They are about going back, and do not block the next step.
+
+## Roll back a version
+
+:::caution
+We have not tested rollback on a Blue Dots instance. Read the [AWS rollback steps](https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html) before you start.
+:::
+
+AWS allows it only within these limits:
+
+- You have **7 days** from the end of the upgrade.
+- You can go back **one version**, and only until you upgrade again. Be sure 1.36 works well before you move to 1.37.
+- **Nodes go back first**, then the control plane.
+
+Do not lower `cluster.version` and apply. OpenTofu does not do the steps in this order. Use the AWS CLI, then set `cluster.version` to match.
+
+1. Check what would block the rollback:
+
+   ```bash
+   aws eks list-insights --cluster-name "$CLUSTER" --filter '{"categories": ["ROLLBACK_READINESS"]}'
+   ```
+
+2. Add-ons are not rolled back for you. If an insight names one, move it to an older version with `aws eks update-addon` first.
+3. Roll back the nodes. The database stops again while it moves, so take a new backup first.
+
+   ```bash
+   aws eks list-nodegroups --cluster-name "$CLUSTER"
+   aws eks update-nodegroup-version --cluster-name "$CLUSTER" --nodegroup-name <node-group> --kubernetes-version <old-version>
+   ```
+
+4. When the nodes are done, roll back the control plane:
+
+   ```bash
+   aws eks update-cluster-version --name "$CLUSTER" --kubernetes-version <old-version>
+   ```
+
+5. Set `cluster.version` in `infra.yaml` to the old version and run `bash provision_infra.sh aws eks plan`. Stop if it replaces or destroys anything.
 
 ## If something goes wrong
 

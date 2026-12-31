@@ -3,29 +3,42 @@ title: AWS Deployment
 description: Deploy the Blue Dots Helm charts onto a provisioned AWS EKS cluster, in the required order, and validate the result.
 sidebar:
   order: 2
+  attrs:
+    class: bd-changed
+changed_sections:
+  - _top
+  - 1-deploy-everything-except-the-aggregator
+  - 2-set-actingorgid-then-deploy-the-aggregator
+  - changing-configuration-later
+  - worked-example-change-the-smtp-mailbox
+  - more-changes
+  - teardown
 ---
 
-This is the second of two steps to run Blue Dots in the cloud. It assumes [AWS Infrastructure Setup](/deploy/cloud/aws-infrastructure/) is already done and `bash install.sh preflight` passes — this page installs the application charts onto that infrastructure.
+This is the second of two steps to run Blue Dots in the cloud. It assumes [AWS Infrastructure Setup](/deploy/cloud/aws-infrastructure/) is already done and `bash deploy_services.sh preflight` passes — this page installs the application charts onto that infrastructure.
 
 For the architecture behind this flow, see [Infrastructure & Deployment Architecture](/get-started/architecture/infrastructure/); for how images get built and pinned, see [CI/CD & Build Pipeline](/guides/cicd-and-builds/).
 
 ## 1. Deploy everything except the Aggregator
 
+Run every command from the `deploy/` folder of [bluedots-automation](https://github.com/Blue-Dots-Economy/bluedots-automation), with your instance folder set:
+
 ```bash
-cd opentofu/aws/<env>
+cd bluedots-automation/deploy
+export INSTANCE_DIR=my-dev-cluster
 
-# if any image is private:
-export IMAGES_PUBLIC=false
-export GHCR_PAT=ghp_xxxxxxxxxxxx     # read:packages
-
-bash install.sh create_namespaces_and_secrets
-bash install.sh deploy_monitoring
-bash install.sh deploy_common_services    # Kong + cert-manager + Postgres + Redis
-bash install.sh deploy_keycloak
-bash install.sh deploy_signals
+bash deploy_services.sh create_namespaces_and_secrets
+bash deploy_services.sh deploy_monitoring
+bash deploy_services.sh deploy_common_services          # Kong + cert-manager + Redis + database setup
+bash deploy_services.sh deploy_keycloak
+bash deploy_services.sh deploy_notification_service     # email and SMS delivery
+bash deploy_services.sh deploy_signals
+bash deploy_services.sh deploy_search
 ```
 
-Do not reorder these. `keycloak` needs the database `common-services` creates; `signals` needs `keycloak`. Each `deploy_*` runs `helm upgrade --install … --wait`, so it blocks until that release's own pods are Ready — it does **not** check cross-namespace dependencies, so confirm common-services Postgres/Redis are Ready before continuing:
+For private images, set `imagePullSecret.private: true` in `global-images.yaml` and add `ghcr_username` and `ghcr_pat` to `secrets.yaml`.
+
+The deploy fetches the app configs (schemas, consent text, email copy) into `$INSTANCE_DIR/app-configs/`. Do not reorder these commands: `keycloak` needs the database, and `signals` needs `keycloak`. Each command waits for its own pods, not for other releases, so check `common-services` first:
 
 ```bash
 kubectl -n common-services get pods,pvc
@@ -38,11 +51,11 @@ The Aggregator deploys last on purpose — it needs one value that only exists o
 Aggregator will not let anyone log in until this is set — it fails with `SIGNALSTACK_ORG_NOT_REGISTERED`.
 
 ```bash
-ORG_ID=$(./get-signalstack-org-id.sh)
+ORG_ID=$(bash ../scripts/get-signalstack-org-id.sh)
 echo "$ORG_ID"          # e.g. org_59102d50-...
 ```
 
-Set the result in `global-values.yaml`:
+Set the result in `$INSTANCE_DIR/global-values.yaml`:
 
 ```yaml
 global:
@@ -53,14 +66,16 @@ global:
 Then deploy the Aggregator:
 
 ```bash
-bash install.sh deploy_aggregator
+bash deploy_services.sh deploy_aggregator
 ```
 
 Keycloak serves **both** verticals from the shared realm, so Signals logins depend on it too — realm import and admin bootstrap are covered in [Keycloak Setup](/deploy/configure/keycloak-setup/).
 
 :::tip[One command instead]
-`bash install.sh deploy_all_services` runs all five releases in order, including the Aggregator, with no pause for `actingOrgId`. It comes up healthy, but Aggregator logins fail until you complete step 2 and re-run `bash install.sh deploy_aggregator`.
+`bash deploy_services.sh deploy_all_services` runs every release in order, with no pause for `actingOrgId`. It comes up healthy, but Aggregator logins fail until you complete step 2 and run `deploy_aggregator` again.
 :::
+
+Campaign Manager and Sunbird RC are off by default. To deploy them, or the S3 export, see the [deployment guide](https://github.com/Blue-Dots-Economy/bluedots-automation/blob/main/DEPLOYMENT.md).
 
 ## 3. Point DNS
 
@@ -74,7 +89,7 @@ Create a CNAME for each public hostname in `global-values.yaml` pointing at that
 ## 4. Validate
 
 ```bash
-helm list -A                          # all five releases deployed
+helm list -A                          # every release deployed
 kubectl get pods -A                   # everything Running/Ready
 kubectl get certificate -A            # READY=True once ACME completes
 curl -sI https://<your-signals-host>/ | head -1
@@ -84,22 +99,20 @@ curl -sI https://<your-signals-host>/ | head -1
 
 ## Changing configuration later
 
-Two more change classes, alongside [infrastructure changes](/deploy/cloud/aws-infrastructure/#changing-infrastructure-later):
+Two more change classes, alongside [infrastructure changes](/deploy/cloud/aws-infrastructure/#changing-infrastructure-later). All files are in your instance folder:
 
 | | 1. App setting | 2. Secret |
 |---|---|---|
-| **Examples** | SMTP host/port, rate limits, support email, feature toggles | mail password, MSG91 key, Google Maps key, Discord webhook |
-| **Edit** | `global-values.yaml` | `secrets.yaml` |
-| **Then run** | `deploy_<release>` | `apply_tf_output_file` → `deploy_<release>` |
-
-`deploy_*` only ever reads the generated `global-secrets.yaml`, never `secrets.yaml` directly — editing a secret without running `apply_tf_output_file` first changes nothing.
+| **Examples** | SMTP host and port, rate limits, support email | mail password, MSG91 key, Google Maps key, Discord webhook |
+| **Edit** | `global-values.yaml` or `<release>-overrides.yaml` | `secrets.yaml` |
+| **Then run** | `deploy_<release>` | `deploy_<release>` |
 
 ### Worked example: change the SMTP mailbox
 
-A good first example, because it spans both classes: the mailbox host/user is plain config, the password is a secret.
+The mailbox name is a plain setting and the password is a secret, so this change touches both files.
 
 ```yaml
-# global-values.yaml — plain config
+# global-values.yaml
 _smtp_host:         &smtp_host         "smtp.gmail.com"
 _smtp_port:         &smtp_port         587
 _smtp_user:         &smtp_user         "noreply@yourdomain.org"
@@ -107,59 +120,55 @@ _smtp_from_display: &smtp_from_display "Blue Dots"
 ```
 
 ```yaml
-# secrets.yaml — the password
-smtp_password: "your-app-password-here"
+# secrets.yaml
+global:
+  secrets:
+    smtp:
+      password: "your-app-password-here"
 ```
+
+Several releases use the mailbox, so redeploy all of them:
 
 ```bash
-bash install.sh apply_tf_output_file       # regenerates global-secrets.yaml, touches no AWS resources
+bash deploy_services.sh deploy_common_services deploy_keycloak deploy_notification_service deploy_aggregator deploy_monitoring
 ```
 
-One mailbox, **four** consumers — redeploy all of them:
+Then check the pods and send a real email, for example by requesting a login OTP:
 
 ```bash
-bash install.sh deploy_signals deploy_aggregator deploy_keycloak deploy_monitoring
+kubectl -n bd-notifications get pods
+kubectl -n bd-notifications get deploy                        # pick the worker
+kubectl -n bd-notifications logs deploy/<worker> -f --tail=50
 ```
 
-Don't assume it worked — confirm the new value actually arrived, then confirm a real send:
-
-```bash
-# the new address reached the cluster
-SEC=$(kubectl -n signals get secret -o name | grep notification | head -1)
-kubectl -n signals get "$SEC" -o jsonpath='{.data.SMTP_USER}' | base64 -d; echo
-
-# nothing crashed on the new config
-kubectl -n signals get pods
-
-# watch the logs while you trigger a real email (e.g. request a login OTP)
-kubectl -n signals logs -l app.kubernetes.io/component=notification-service -f --tail=50
-```
-
-An accepted/queued message means it worked. An SMTP `535` or `Invalid login` means the password, not the host.
+An accepted or queued message means it worked. An SMTP `535` or `Invalid login` means the password is wrong.
 
 ### More changes
 
-**Class 1 — app settings:**
+**App settings:**
 
-| Change | Edit in `global-values.yaml` | Then run |
+| Change | Edit | Then run |
 |---|---|---|
 | Support email | `support_email` | `deploy_signals deploy_aggregator` |
 | Admin emails | `_aggregator_admin_emails` | `deploy_aggregator` |
-| API rate limits | `_api_rate_limit_*` | `deploy_signals deploy_aggregator` |
-| OTP rate limits | `_otp_rate_limit_*`, `_signals_otp_per_minute` | `deploy_signals deploy_keycloak` |
-| Public hostnames | `_signals_public_hosts`, `_aggregator_host` | `apply_tf_output_file` then `deploy_signals deploy_aggregator` |
-| Image tags | the service's key in `global-images.yaml` (per-environment) | the matching `deploy_*` |
-| Replica count / CPU / memory / autoscaling | the service's key in `helm/global-resources.yaml` | the matching `deploy_*` |
+| API rate limits | `_api_rate_limit_*` | `deploy_signals deploy_search deploy_aggregator` |
+| OTP rate limits | `_otp_rate_limit_enabled`, `_signals_otp_per_minute`, `_aggregator_otp_per_minute` | `deploy_signals deploy_keycloak` |
+| Image tags | `global-images.yaml` | the matching `deploy_*` |
+| Replicas, CPU, memory, autoscaling | `global-resources.yaml` | the matching `deploy_*` |
 
+For new public hostnames, edit `_signals_public_hosts`, `_aggregator_host` or `_grafana_host`, then run `bash provision_infra.sh aws output-file apply`. If `_aggregator_host` changed, also run `bash provision_infra.sh aws storage apply`. Then redeploy `keycloak`, `signals`, `search` and `aggregator`, plus `monitoring` for Grafana.
 
-**Class 2 — secrets** (all follow edit `secrets.yaml` → `apply_tf_output_file` → redeploy):
+**Secrets** (edit `secrets.yaml`, then redeploy):
 
-| Secret | Redeploy |
+| Secret (under `global.secrets`) | Redeploy |
 |---|---|
-| `smtp_password` | `deploy_signals deploy_aggregator deploy_keycloak deploy_monitoring` |
-| `msg91_auth_key`, `msg91_template_id` | `deploy_signals deploy_aggregator` |
-| `google_maps_api_key`, `google_geocoding_api_key` | `deploy_signals` |
-| `discord_*_webhook` | `deploy_monitoring` |
+| `smtp.password` | the releases in the example above |
+| `msg91.authKey`, `msg91.templateId` | `deploy_keycloak deploy_notification_service deploy_aggregator` |
+| `signals.googleMapsApiKey`, `signals.googleGeocodingApiKey` | `deploy_signals` |
+| `aggregator.googleMapsApiKey` | `deploy_aggregator` |
+| `monitoring.discord*Webhook` | `deploy_monitoring` |
+
+Run each function as `bash deploy_services.sh <function>`. You can list several in one command.
 
 ### Roll back
 
@@ -168,15 +177,17 @@ helm -n signals history signals          # find the last good REVISION
 helm -n signals rollback signals <N>
 ```
 
-Then revert the source edit in `global-values.yaml` / `secrets.yaml` — otherwise the next deploy reapplies the change you just rolled back.
+Then revert the edit in `global-values.yaml` or `secrets.yaml`. Otherwise the next deploy applies the change again.
 
 ## Teardown
 
 ```bash
-bash install.sh cleanup_all_services       # helm releases + namespaces, reverse order
-bash install.sh destroy_tf_resources       # terragrunt run --all destroy (needs AWS creds)
+bash deploy_services.sh cleanup_all_services    # helm releases and namespaces
+bash provision_infra.sh aws destroy             # the AWS resources
 ```
 
+`cleanup_all_services` leaves Campaign Manager and the S3 export. Remove them with `helm uninstall`.
+
 :::danger
-Deleting the `common-services` namespace deletes its Postgres + Redis PVCs — the underlying EBS volumes and all data are destroyed. Back up first.
+Deleting the `common-services` namespace deletes its PostgreSQL and Redis volumes, so all that data is destroyed. Back up first.
 :::
