@@ -26,7 +26,7 @@ The Blue Dots services themselves need no change.
 - With two nodes, each step took about 20 minutes, not counting your own checks.
 - With the database inside the cluster, PostgreSQL and Redis stop while they move to a new node. The apps are down for a few minutes, so book a maintenance window.
 - `aggregator-api` and `signals-api` may crash and restart until PostgreSQL is back.
-- A single-node instance has not been tested.
+- Run at least two nodes before you upgrade.
 
 ## 1. Connect to the instance
 
@@ -130,7 +130,7 @@ Warnings named "rollback compatibility" for the older version may show `ERROR`. 
 ## Roll back a version
 
 :::caution
-We have not tested rollback on a Blue Dots instance. Read the [AWS rollback steps](https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html) before you start.
+Read the [AWS rollback steps](https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html) before you start.
 :::
 
 AWS allows it only within these limits:
